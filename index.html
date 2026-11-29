@@ -117,6 +117,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-siz
 .col-opt.sel{background:#FAECE7;border-color:#993C1D;}
 .col-opt svg{width:64px;height:42px;display:block;margin:0 auto 4px;}
 .col-opt-lbl{font-size:10px;color:#555;line-height:1.3;}
+#col-vm .col-opt svg{width:80px;height:50px;}
+.col-grupo{grid-column:1/-1;font-size:10.5px;font-weight:700;color:#8B2276;margin:6px 0 0;padding-bottom:2px;border-bottom:1px solid #EBD3E6;}
 .col-opt.sel .col-opt-lbl{color:#993C1D;font-weight:600;}
 .nm-unit{font-size:12px;font-weight:700;color:#854F0B;margin:10px 0 4px;padding-bottom:3px;border-bottom:1.5px solid #FAEEDA;}
 .nm-eje{font-size:10px;font-weight:600;color:#888;text-transform:uppercase;letter-spacing:.04em;margin:6px 0 3px;}
@@ -345,7 +347,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-siz
   </div>
 
   <button class="btn-iniciar" id="btn-iniciar" onclick="iniciar()" disabled>Iniciar relevamiento →</button>
-  <div id="autoria-pie" style="text-align:center;font-size:10px;color:#888;margin:14px 0 0;line-height:1.5">ESCEVIAL v3.26 · Relevamiento de Accidente Vial<br>© 2026 Marcos Napoleón Peralta (NPAV). Todos los derechos reservados.</div>
+  <div id="autoria-pie" style="text-align:center;font-size:10px;color:#888;margin:14px 0 0;line-height:1.5">ESCEVIAL v3.29S · Relevamiento de Accidente Vial<br>© 2026 Marcos Napoleón Peralta (NPAV). Todos los derechos reservados.</div>
   </div>
 </div>
 
@@ -887,6 +889,16 @@ ${state.contexto === 'ciudad' ? `
         <input type="number" id="via${p}-ochava-${ori.toLowerCase()}" step="0.1" placeholder="m">
       </div>`).join('')}
     </div>
+    ${p==='' ? `<div class="divider"></div>
+    <span class="mc-lbl">Radio del cordón en cada esquina (m)</span>
+    <div class="mc-grid c3">
+      ${['Noreste','Noroeste','Sureste','Suroeste'].map(ori=>`
+      <div class="field"><label style="font-size:10px">Radio ${ori}</label><input type="number" id="via-radio-${ori.toLowerCase()}" step="0.1" placeholder="m"></div>`).join('')}
+    </div>
+    <span class="mc-lbl">Rampa para discapacitados</span>
+    <div class="mc-grid">
+      ${['Noreste','Noroeste','Sureste','Suroeste'].map(ori=>`<label class="mc-opt r"><input type="checkbox" id="via-rampa-${ori.toLowerCase()}"> Esquina ${ori}</label>`).join('')}
+    </div>` : ''}
     <div class="field" style="margin-top:6px"><label>Observaciones de veredas y ochavas</label><textarea id="via${p}-vereda-obs" placeholder="Descripción libre..."></textarea></div>
   </div>
 </div>` : ''}`;
@@ -1539,6 +1551,7 @@ function relatoDesencadenante(){
   if (tp) {
     const frase = (DES_TIPOS.find(d=>d[0]===tp)||[])[1];
     if (vv!=='' && vv!=='X' && frase) s = `El hecho se desencadena cuando el ${vehRelato(+vv)} ${frase}`;
+    else if (vv!=='' && vv!=='X' && tp==='Otro' && det) { const d2 = sinPunto(det); s = `El hecho se desencadena por una acción del ${vehRelato(+vv)}: ${d2.charAt(0).toLowerCase()+d2.slice(1)}.`; return (s + (sc.length ? ` ${sc.length>1?'Los':'El'} ${sc.map(i=>vehRelato(i)).join(' y el ')} no ${sc.length>1?'tuvieron':'tuvo'} contacto con los demás vehículos.` : '')).trim(); }
     else if (vv!=='' && vv!=='X') s = `El hecho se desencadena por ${tp.toLowerCase()} del ${vehRelato(+vv)}`;
     else s = `El hecho se desencadena por ${tp.toLowerCase()}`;
     if (det) { const d2 = sinPunto(det); s += `; ${d2.charAt(0).toLowerCase()+d2.slice(1)}`; }
@@ -1718,7 +1731,7 @@ function buildColision() {
 
   if (hasMoto && hasAuto) {
     html += `<div class="col-section-title">Vehículo — Motocicleta</div>
-    <div class="col-grid" id="col-vm">` + colVM().map((c,i)=>`
+    <div class="col-grid" id="col-vm">` + colVM().map((c,i,arr)=>`${(i===0||arr[i-1].grupo!==c.grupo)?`<div class="col-grupo">${c.grupo}</div>`:''}
     <div class="col-opt" id="cvm-${i}" onclick="selCol('vm',${i})">
       ${c.svg}<div class="col-opt-lbl">${c.label}</div>
     </div>`).join('') + `</div>`;
@@ -1764,6 +1777,14 @@ function buildColision() {
         <label class="mc-opt r"><input type="radio" name="vuelco-tipo" value="Tonel"> Tonel</label>
         <label class="mc-opt r"><input type="radio" name="vuelco-tipo" value="Campana"> Campana</label>
       </div>
+    </div>${pcReset()}
+    <div class="divider" style="margin:12px 0"></div>
+    <span class="mc-lbl" style="margin-top:0">¿Qué vehículo lo sufrió? — choques contra otros elementos</span>
+    <p style="font-size:11px;color:#888;margin:2px 0 8px">Para cada choque contra un elemento (ochava, cordón, árbol, poste, vehículo estacionado...), indicá qué vehículo lo sufrió y si fue después del impacto principal (poscolisión). Sale en el PDF y en el relato.</p>
+    <div id="pc-list"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn-sec" onclick="agregarPoscol()">+ Agregar choque contra un elemento</button>
+      <button type="button" class="btn-sec" style="border-color:#999;color:#666" onclick="quitarPoscol()">− Quitar último</button>
     </div>
   </div>
 </div>`;
@@ -1813,6 +1834,7 @@ function buildColision() {
     }).join('')}
   </div>
 </div>`;
+  html += buildMedCroquis();
 
   return html;
 }
@@ -1863,6 +1885,88 @@ function buildDinamica() {
     <div class="field" style="margin-top:4px"><label>Posición relativa / observaciones</label><input type="text" id="dyn-${i}-obs" placeholder="Ej: circulaba detrás del V1, por el mismo carril..."></div>`).join('')}
   </div>
 </div>`;
+}
+
+// ── CHOQUES CONTRA OTROS ELEMENTOS, POR VEHÍCULO (poscolisión) ──
+// [etiqueta, verbo + objeto para el relato, casilla de "Otros choques" que se marca sola]
+const PC_ELEM = [
+  ['Ochava','impacta','contra la ochava',''],
+  ['Cordón','impacta','contra el cordón',''],
+  ['Vereda (asciende)','asciende','a la vereda',''],
+  ['Columna de alumbrado','impacta','contra una columna de alumbrado','Con poste alumbrado'],
+  ['Poste / columna de servicios','impacta','contra un poste de servicios',''],
+  ['Columna de semáforo','impacta','contra la columna del semáforo',''],
+  ['Señal vertical','impacta','contra una señal vertical',''],
+  ['Árbol','impacta','contra un árbol','Con árbol'],
+  ['Muro / tapial','impacta','contra un muro','Contra muro'],
+  ['Edificio / vivienda','impacta','contra la fachada de una vivienda','Contra edificio'],
+  ['Alambrado / cerco','impacta','contra un alambrado',''],
+  ['Vehículo estacionado','impacta','contra un vehículo estacionado',''],
+  ['Guard rail','impacta','contra el guard rail','Con guard rail'],
+  ['New Jersey','impacta','contra la barrera New Jersey','Con New Jersey'],
+  ['Vallado / obra en calzada','impacta','contra el vallado de obra','Con vallado / obra en calzada'],
+  ['Columna de alta tensión','impacta','contra una columna de alta tensión','Col. alta tensión'],
+  ['Puente','impacta','contra el puente','Contra puente'],
+  ['Vuelco','vuelca','','Vuelco'],
+  ['Otro elemento','impacta','contra otro elemento','']
+];
+let pcCount = 0;
+function pcReset(){ pcCount = 0; return ''; }
+function pcRow(k) {
+  const vehs = `<option value="">Seleccioná...</option>` + state.vehs.map((t,i)=>`<option value="${i}">${vehEtiqueta(i)}</option>`).join('');
+  const elems = `<option value="">Seleccioná...</option>` + PC_ELEM.map(e=>`<option value="${e[0]}">${e[0]}</option>`).join('');
+  const zonas = `<option value="">Seleccioná...</option>` + ZONAS_IMP.map(z=>`<option value="${z}">${z}</option>`).join('');
+  return `<div class="imp-card" id="pc-${k}">
+    <div class="imp-card-h"><span>Choque contra elemento ${k}</span></div>
+    <div class="row2">
+      <div class="field"><label>Vehículo que lo sufre</label><select id="pc-${k}-veh" class="vsel">${vehs}</select></div>
+      <div class="field"><label>Momento</label><select id="pc-${k}-mom"><option value="Poscolisión">Poscolisión</option><option value="Previo">Antes del impacto</option></select></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>Elemento</label><select id="pc-${k}-elem" onchange="pcMarcar(${k})">${elems}</select></div>
+      <div class="field"><label>Zona del vehículo</label><select id="pc-${k}-zona">${zonas}</select></div>
+    </div>
+    <div class="field"><label>Detalle</label><input type="text" id="pc-${k}-det" placeholder="Ej: la moto continúa su trayectoria, sube a la vereda y termina contra la ochava noreste"></div>
+  </div>`;
+}
+function agregarPoscol() {
+  pcCount++;
+  const l = document.getElementById('pc-list'); if (l) l.insertAdjacentHTML('beforeend', pcRow(pcCount));
+}
+function quitarPoscol() {
+  if (pcCount < 1) return;
+  const el = document.getElementById('pc-'+pcCount); if (el) el.remove();
+  pcCount--;
+}
+// Al elegir un elemento, marca la casilla equivalente de "Otros choques"
+function pcMarcar(k) {
+  const e = PC_ELEM.find(x => x[0] === v('pc-'+k+'-elem')); if (!e || !e[3]) return;
+  const c = document.getElementById('oc-'+e[3].replace(/ /g,'-'));
+  if (c && !c.checked) { c.checked = true; if (e[3]==='Vuelco') toggleVuelcoTipo(true); }
+}
+function getPoscol() {
+  const out = [];
+  for (let k = 1; k <= pcCount; k++) {
+    const veh = v('pc-'+k+'-veh'), elem = v('pc-'+k+'-elem'), zona = v('pc-'+k+'-zona'), det = v('pc-'+k+'-det'), mom = v('pc-'+k+'-mom') || 'Poscolisión';
+    if (veh==='' && !elem && !det) continue;
+    out.push({k, veh: veh===''?null:+veh, elem, zona, det, mom});
+  }
+  return out;
+}
+function relatoPoscol(p, primero) {
+  const e = PC_ELEM.find(x => x[0] === p.elem) || ['', 'impacta', p.elem ? 'contra '+p.elem.toLowerCase() : 'contra un elemento', ''];
+  const quien = p.veh!==null ? vehRelato(p.veh) : 'vehículo';
+  const ini = p.mom==='Previo' ? 'Previo al impacto principal, el' : (primero ? 'Como consecuencia del impacto, el' : 'Luego, el');
+  let s = `${ini} ${quien} ${e[1]}`;
+  if (p.zona && e[1]==='impacta') s += ` con su sector ${zonaTxt(p.zona)}`;
+  if (e[2]) s += ` ${e[2]}`;
+  if (p.det) { const d2 = sinPunto(p.det); s += `; ${d2.charAt(0).toLowerCase()+d2.slice(1)}`; }
+  return s + '.';
+}
+function pdfPoscol() {
+  const lst = getPoscol(); if (!lst.length) return '';
+  return `<div class="p-fl" style="margin:6px 0 2px">Choques contra otros elementos</div>` + lst.map(p =>
+    `<div class="p-row"><div class="p-f"><div class="p-fl">Momento</div><div class="p-fv">${p.mom==='Previo'?'Antes del impacto principal':'Poscolisión'}</div></div><div class="p-f"><div class="p-fl">Vehículo</div><div class="p-fv">${p.veh!==null?vehEtiqueta(p.veh):'—'}</div></div><div class="p-f"><div class="p-fl">Elemento</div><div class="p-fv">${esc(p.elem||'—')}</div></div><div class="p-f"><div class="p-fl">Zona del vehículo</div><div class="p-fv">${esc(p.zona||'—')}</div></div></div>${p.det?`<div class="p-row"><div class="p-f"><div class="p-fl">Detalle</div><div class="p-fv">${esc(p.det)}</div></div></div>`:''}`).join('');
 }
 
 // ── SECUENCIA DE IMPACTOS ──
@@ -2001,6 +2105,7 @@ function generarRelato() {
     partes.push(s + '.');
   });
   const des = relatoDesencadenante(); if (des) partes.push(des);
+  getPoscol().filter(p => p.mom==='Previo').forEach(p => partes.push(relatoPoscol(p, false)));
   const previos = new Set();
   getImpactos().forEach((im, n) => {
     const A = im.a!==null ? vehRelato(im.a) : 'vehículo';
@@ -2018,6 +2123,7 @@ function generarRelato() {
     if (im.det) { const d2 = sinPunto(im.det); s += `, ${d2.charAt(0).toLowerCase()+d2.slice(1)}`; }
     partes.push(s + '.');
   });
+  getPoscol().filter(p => p.mom!=='Previo').forEach((p, n) => partes.push(relatoPoscol(p, n===0)));
   if (!partes.length) { showToast('Cargá primero la dinámica o los impactos'); return; }
   const ta = document.getElementById('relato-hecho');
   if (ta.value.trim() && !confirmarReemplazo()) return;
@@ -2065,10 +2171,10 @@ function colVV() {
     {label:'Lateral centrado der.(2) / Frontal(1)', svg:`<svg viewBox="0 0 80 50">${car(44,20,28,13,C1,S1)}${car(34,4,13,28,C2,S2)}<text x="58" y="30" font-size="7" text-anchor="middle" fill="${S1}" font-weight="bold">1</text><text x="40" y="22" font-size="7" text-anchor="middle" fill="${S2}" font-weight="bold">2</text></svg>`},
     {label:'Lateral trasero der.(2) / Frontal excéntrico(1)', svg:`<svg viewBox="0 0 80 50">${car(4,20,28,13,C1,S1)}${car(28,4,13,28,C2,S2)}<text x="18" y="30" font-size="7" text-anchor="middle" fill="${S1}" font-weight="bold">1</text><text x="34" y="18" font-size="7" text-anchor="middle" fill="${S2}" font-weight="bold">2</text></svg>`},
     {label:'Lateral delantero izq.(2) / Frontal excéntrico(1)', svg:`<svg viewBox="0 0 80 50">${car(4,20,28,13,C1,S1)}${car(42,4,13,28,C2,S2)}<text x="18" y="30" font-size="7" text-anchor="middle" fill="${S1}" font-weight="bold">1</text><text x="48" y="18" font-size="7" text-anchor="middle" fill="${S2}" font-weight="bold">2</text></svg>`},
-    {label:'Lateral oblícuo centrado(2) / Frontal oblícuo excéntrico(1)', svg:`<svg viewBox="0 0 80 50"><g transform="rotate(-10,18,27)">${car(4,20,28,13,C1,S1)}</g><g transform="rotate(10,40,18)">${car(34,4,13,28,C2,S2)}</g><text x="14" y="32" font-size="7" text-anchor="middle" fill="${S1}" font-weight="bold">1</text><text x="42" y="18" font-size="7" text-anchor="middle" fill="${S2}" font-weight="bold">2</text></svg>`},
-    {label:'Lateral excéntrico(2) / Frontal oblícuo(1)', svg:`<svg viewBox="0 0 80 50"><g transform="rotate(-15,18,27)">${car(4,20,28,13,C1,S1)}</g>${car(36,4,13,26,C2,S2)}<text x="14" y="34" font-size="7" text-anchor="middle" fill="${S1}" font-weight="bold">1</text><text x="42" y="18" font-size="7" text-anchor="middle" fill="${S2}" font-weight="bold">2</text></svg>`},
-    {label:'Trasero oblícuo excéntrico(2) / Frontal oblícuo centrado(1)', svg:`<svg viewBox="0 0 80 40">${car(4,12,28,13,C1,S1)}<g transform="rotate(15,60,18)">${car(46,12,28,13,C2,S2)}</g><text x="18" y="22" font-size="7" text-anchor="middle" fill="${S1}" font-weight="bold">1</text><text x="62" y="22" font-size="7" text-anchor="middle" fill="${S2}" font-weight="bold">2</text></svg>`},
-    {label:'Frontal oblícuo excéntrico para ambos', svg:`<svg viewBox="0 0 80 36"><g transform="rotate(-10,18,19)">${car(4,12,28,13,C1,S1)}</g><g transform="rotate(10,62,19)">${car(48,12,28,13,C2,S2)}</g><text x="14" y="22" font-size="7" text-anchor="middle" fill="${S1}" font-weight="bold">1</text><text x="66" y="22" font-size="7" text-anchor="middle" fill="${S2}" font-weight="bold">2</text></svg>`},
+    {label:'Lateral oblicuo centrado(2) / Frontal oblicuo excéntrico(1)', svg:`<svg viewBox="0 0 80 50"><g transform="rotate(-10,18,27)">${car(4,20,28,13,C1,S1)}</g><g transform="rotate(10,40,18)">${car(34,4,13,28,C2,S2)}</g><text x="14" y="32" font-size="7" text-anchor="middle" fill="${S1}" font-weight="bold">1</text><text x="42" y="18" font-size="7" text-anchor="middle" fill="${S2}" font-weight="bold">2</text></svg>`},
+    {label:'Lateral excéntrico(2) / Frontal oblicuo(1)', svg:`<svg viewBox="0 0 80 50"><g transform="rotate(-15,18,27)">${car(4,20,28,13,C1,S1)}</g>${car(36,4,13,26,C2,S2)}<text x="14" y="34" font-size="7" text-anchor="middle" fill="${S1}" font-weight="bold">1</text><text x="42" y="18" font-size="7" text-anchor="middle" fill="${S2}" font-weight="bold">2</text></svg>`},
+    {label:'Trasero oblicuo excéntrico(2) / Frontal oblicuo centrado(1)', svg:`<svg viewBox="0 0 80 40">${car(4,12,28,13,C1,S1)}<g transform="rotate(15,60,18)">${car(46,12,28,13,C2,S2)}</g><text x="18" y="22" font-size="7" text-anchor="middle" fill="${S1}" font-weight="bold">1</text><text x="62" y="22" font-size="7" text-anchor="middle" fill="${S2}" font-weight="bold">2</text></svg>`},
+    {label:'Frontal oblicuo excéntrico para ambos', svg:`<svg viewBox="0 0 80 36"><g transform="rotate(-10,18,19)">${car(4,12,28,13,C1,S1)}</g><g transform="rotate(10,62,19)">${car(48,12,28,13,C2,S2)}</g><text x="14" y="22" font-size="7" text-anchor="middle" fill="${S1}" font-weight="bold">1</text><text x="66" y="22" font-size="7" text-anchor="middle" fill="${S2}" font-weight="bold">2</text></svg>`},
     {label:'Lateral centrado der.(1) / Lateral izquierdo(2)', svg:`<svg viewBox="0 0 80 50">${car(4,20,28,13,C1,S1)}${car(34,4,13,28,C2,S2)}<text x="18" y="30" font-size="7" text-anchor="middle" fill="${S1}" font-weight="bold">1</text><text x="40" y="22" font-size="7" text-anchor="middle" fill="${S2}" font-weight="bold">2</text></svg>`},
     {label:'Frontal excéntrico izq.(1) / Frontal excéntrico der.(2) — angular', svg:`<svg viewBox="0 0 80 50">${car(16,4,13,28,C1,S1)}<polygon points="19.5,33 25.5,33 22.5,37" fill="${S1}"/>${car(31,30,28,13,C2,S2)}<polygon points="29,33.5 29,39.5 25,36.5" fill="${S2}" transform="translate(0,0)"/><text x="22.5" y="20" font-size="7" text-anchor="middle" fill="${S1}" font-weight="bold">1</text><text x="47" y="39" font-size="7" text-anchor="middle" fill="${S2}" font-weight="bold">2</text><circle cx="30" cy="31" r="3.2" fill="none" stroke="#D00" stroke-width="1.5"/><text x="74" y="9" font-size="6" text-anchor="middle" fill="#999">N↑</text></svg>`},
     {label:'Frontal excéntrico der.(1) / Frontal excéntrico izq.(2) — angular', svg:`<svg viewBox="0 0 80 50">${car(51,4,13,28,C1,S1)}<polygon points="54.5,33 60.5,33 57.5,37" fill="${S1}"/>${car(21,30,28,13,C2,S2)}<polygon points="51,33.5 51,39.5 55,36.5" fill="${S2}"/><text x="57.5" y="20" font-size="7" text-anchor="middle" fill="${S1}" font-weight="bold">1</text><text x="35" y="39" font-size="7" text-anchor="middle" fill="${S2}" font-weight="bold">2</text><circle cx="50" cy="31" r="3.2" fill="none" stroke="#D00" stroke-width="1.5"/><text x="8" y="9" font-size="6" text-anchor="middle" fill="#999">N↑</text></svg>`},
@@ -2087,20 +2193,72 @@ function flecha(x, y, inv) {
 }
 
 function colVM() {
-  const car = `<rect x="4" y="18" width="28" height="12" rx="2" fill="#B5D4F4" stroke="#185FA5" stroke-width="1.5"/>`;
-  const moto = `<g><circle cx="44" cy="26" r="5" fill="none" stroke="#8B2276" stroke-width="1.5"/><circle cx="60" cy="26" r="5" fill="none" stroke="#8B2276" stroke-width="1.5"/><path d="M44 26 L50 18 L58 18 L60 26" stroke="#8B2276" stroke-width="1.5" fill="none"/></g>`;
-  const motoV = `<g><circle cx="36" cy="8" r="5" fill="none" stroke="#8B2276" stroke-width="1.5"/><circle cx="36" cy="28" r="5" fill="none" stroke="#8B2276" stroke-width="1.5"/><path d="M36 8 L44 14 L44 22 L36 28" stroke="#8B2276" stroke-width="1.5" fill="none"/></g>`;
-  return [
-    {label:'Lateral delantero der.(1) / Frontal moto(2)', svg:`<svg viewBox="0 0 80 40">${car}${moto}<text x="18" y="28" font-size="7" text-anchor="middle" fill="#185FA5" font-weight="bold">1</text><text x="52" y="28" font-size="7" text-anchor="middle" fill="#8B2276" font-weight="bold">2</text></svg>`},
-    {label:'Lateral trasero der.(1) / Frontal moto(2)', svg:`<svg viewBox="0 0 80 40">${car}${moto}<text x="18" y="28" font-size="7" text-anchor="middle" fill="#185FA5" font-weight="bold">1</text><text x="52" y="28" font-size="7" text-anchor="middle" fill="#8B2276" font-weight="bold">2</text></svg>`},
-    {label:'Lateral centrado der.(1) / Frontal moto(2)', svg:`<svg viewBox="0 0 80 40">${car}${moto}<text x="18" y="28" font-size="7" text-anchor="middle" fill="#185FA5" font-weight="bold">1</text><text x="52" y="28" font-size="7" text-anchor="middle" fill="#8B2276" font-weight="bold">2</text></svg>`},
-    {label:'Lateral delantero izq.(1) / Frontal moto(2)', svg:`<svg viewBox="0 0 80 50"><rect x="42" y="20" width="28" height="12" rx="2" fill="#B5D4F4" stroke="#185FA5" stroke-width="1.5"/>${motoV}<text x="56" y="30" font-size="7" text-anchor="middle" fill="#185FA5" font-weight="bold">1</text><text x="40" y="22" font-size="7" text-anchor="middle" fill="#8B2276" font-weight="bold">2</text></svg>`},
-    {label:'Lateral centrado izq.(1) / Frontal moto(2)', svg:`<svg viewBox="0 0 80 50"><rect x="42" y="20" width="28" height="12" rx="2" fill="#B5D4F4" stroke="#185FA5" stroke-width="1.5"/>${motoV}<text x="56" y="30" font-size="7" text-anchor="middle" fill="#185FA5" font-weight="bold">1</text><text x="40" y="22" font-size="7" text-anchor="middle" fill="#8B2276" font-weight="bold">2</text></svg>`},
-    {label:'Lateral trasero izq.(1) / Frontal moto(2)', svg:`<svg viewBox="0 0 80 50"><rect x="42" y="20" width="28" height="12" rx="2" fill="#B5D4F4" stroke="#185FA5" stroke-width="1.5"/>${motoV}<text x="56" y="30" font-size="7" text-anchor="middle" fill="#185FA5" font-weight="bold">1</text><text x="40" y="22" font-size="7" text-anchor="middle" fill="#8B2276" font-weight="bold">2</text></svg>`},
-    {label:'Frontal vehículo(1) / Frontal moto(2)', svg:`<svg viewBox="0 0 80 36">${car}${moto}<line x1="34" y1="24" x2="42" y2="24" stroke="#D00" stroke-width="2"/><text x="18" y="28" font-size="7" text-anchor="middle" fill="#185FA5" font-weight="bold">1</text><text x="52" y="28" font-size="7" text-anchor="middle" fill="#8B2276" font-weight="bold">2</text></svg>`},
-    {label:'Trasero vehículo(1) / Frontal moto(2)', svg:`<svg viewBox="0 0 80 36">${car}${moto}<text x="18" y="28" font-size="7" text-anchor="middle" fill="#185FA5" font-weight="bold">1</text><text x="52" y="28" font-size="7" text-anchor="middle" fill="#8B2276" font-weight="bold">2</text></svg>`},
-    {label:'Lateral vehículo(1) / Lateral moto(2) — roce, mismo sentido', svg:`<svg viewBox="0 0 80 40"><rect x="10" y="20" width="34" height="13" rx="2" fill="#B5D4F4" stroke="#185FA5" stroke-width="1.5"/><g transform="translate(-2,-14)"><circle cx="30" cy="26" r="4" fill="none" stroke="#8B2276" stroke-width="1.5"/><circle cx="44" cy="26" r="4" fill="none" stroke="#8B2276" stroke-width="1.5"/><path d="M30 26 L35 20 L42 20 L44 26" stroke="#8B2276" stroke-width="1.5" fill="none"/></g><line x1="26" y1="19" x2="40" y2="19" stroke="#D00" stroke-width="2" stroke-dasharray="2 1.5"/><text x="22" y="30" font-size="7" text-anchor="middle" fill="#185FA5" font-weight="bold">1</text><text x="36" y="9" font-size="7" text-anchor="middle" fill="#8B2276" font-weight="bold">2</text>${flecha(58,30)}</svg>`},
-  ];
+  // v3.27 — Catálogo completo vehículo–moto según las láminas del autor (27 tipos) + 2 angulares.
+  // Convención de los dibujos: el vehículo (1) circula hacia la derecha (→);
+  // su lado izquierdo queda ARRIBA y su lado derecho ABAJO.
+  const C='#185FA5', M='#8B2276';
+  const X0=20, X1=52, YT=17, YB=29, YC=23;           // contorno del vehículo
+  const auto = `<rect x="${X0}" y="${YT}" width="${X1-X0}" height="${YB-YT}" rx="2" fill="#B5D4F4" stroke="${C}" stroke-width="1.5"/><path d="M39 ${YC} h7" stroke="${C}" stroke-width="1.2"/><polygon points="46,${YC-2.2} 49.5,${YC} 46,${YC+2.2}" fill="${C}"/><text x="30" y="${YC+2.5}" font-size="7" text-anchor="middle" fill="${C}" font-weight="bold">1</text>`;
+  // Moto: dos ruedas y cuadro, con flecha gris de sentido de marcha al costado. dir: r, l, u, d
+  // lado: hacia dónde va la flecha respecto de la moto (+1 / -1 en el eje transversal)
+  const moto = (cx, cy, dir, lado) => {
+    const hz = dir==='r'||dir==='l', s = (dir==='r'||dir==='d') ? 1 : -1;
+    const P = (a, b) => hz ? [cx+a*s, cy+b] : [cx+b, cy+a*s];   // a: eje longitudinal (+ = frente)
+    const [fx,fy]=P(5.5,0), [rx,ry]=P(-5.5,0);
+    const o = 5.5*(lado||1);
+    const [a0x,a0y]=P(-5,o), [a1x,a1y]=P(3,o), [hx,hy]=P(6.5,o), [h1x,h1y]=P(3,o-2), [h2x,h2y]=P(3,o+2);
+    return `<g stroke="${M}" stroke-width="1.4" fill="none"><circle cx="${fx}" cy="${fy}" r="2.4"/><circle cx="${rx}" cy="${ry}" r="2.4"/><path d="M${rx} ${ry} L${fx} ${fy}"/></g>`
+         + `<path d="M${a0x} ${a0y} L${a1x} ${a1y}" stroke="#888" stroke-width="1.1"/><polygon points="${hx},${hy} ${h1x},${h1y} ${h2x},${h2y}" fill="#888"/>`;
+  };
+  const n2 = (x, y) => `<text x="${x}" y="${y}" font-size="7" text-anchor="middle" fill="${M}" font-weight="bold">2</text>`;
+  const golpe = (x, y) => `<circle cx="${x}" cy="${y}" r="2" fill="none" stroke="#D00" stroke-width="1.4"/>`;
+  const roce = (x, y) => `<line x1="${x-6}" y1="${y}" x2="${x+6}" y2="${y}" stroke="#D00" stroke-width="2" stroke-dasharray="2 1.5"/>`;
+  const svg = body => `<svg viewBox="0 0 80 50">${auto}${body}</svg>`;
+  const XS = {del:45, cen:36, tra:27};                 // sector longitudinal del vehículo
+  const NOM = {del:'delantero', cen:'centrado', tra:'trasero'};
+  const out = [];
+  const G1='Lateral del vehículo / Frontal de la moto', G2='Frontal del vehículo / Frontal de la moto',
+        G3='El vehículo alcanza a la moto', G4='La moto alcanza al vehículo',
+        G7='Angular — esquina contra esquina', G5='Roce lateral — mismo sentido', G6='Roce lateral — sentidos contrarios';
+
+  // 1) Lateral del vehículo / Frontal de la moto (moto perpendicular)
+  ['del','tra','cen'].forEach(k => out.push({grupo:G1, label:`Lateral ${NOM[k]} der.(1) / Frontal moto(2)`,
+    svg: svg(moto(XS[k], YB+8.5, 'u', 1) + golpe(XS[k], YB) + n2(XS[k]-6, 45))}));
+  ['del','cen','tra'].forEach(k => out.push({grupo:G1, label:`Lateral ${NOM[k]} izq.(1) / Frontal moto(2)`,
+    svg: svg(moto(XS[k], YT-8.5, 'd', 1) + golpe(XS[k], YT) + n2(XS[k]-6, 7))}));
+
+  // 2) Frontal / Frontal (de frente)
+  const YF = {cen:YC, izq:YT+3, der:YB-3};
+  [['cen','Frontal centrado'],['izq','Frontal excéntrico izq.'],['der','Frontal excéntrico der.']].forEach(([k,t]) =>
+    out.push({grupo:G2, label:`${t}(1) / Frontal moto(2)`, svg: svg(moto(X1+8.5, YF[k], 'l', k==='der'?1:-1) + golpe(X1, YF[k]) + n2(X1+21, YF[k]+2.5))}));
+
+  // 2b) Angulares: la moto llega perpendicular y pega con su esquina delantera contra la esquina delantera del vehículo
+  out.push({grupo:G7, label:'Frontal excéntrico der.(1) / Frontal excéntrico izq. moto(2) — angular',
+    svg: svg(moto(X1+2.5, YB+8.5, 'u', 1) + golpe(X1, YB) + n2(X1-4, 45))});
+  out.push({grupo:G7, label:'Frontal excéntrico izq.(1) / Frontal excéntrico der. moto(2) — angular',
+    svg: svg(moto(X1+2.5, YT-8.5, 'd', 1) + golpe(X1, YT) + n2(X1-4, 7))});
+
+  // 3) Por alcance del vehículo: frente del vehículo contra la parte trasera de la moto
+  [['cen','Frontal centrado'],['izq','Frontal excéntrico izq.'],['der','Frontal excéntrico der.']].forEach(([k,t]) =>
+    out.push({grupo:G3, label:`${t} por alcance(1) / Trasero moto(2)`, svg: svg(moto(X1+8.5, YF[k], 'r', k==='der'?1:-1) + golpe(X1, YF[k]) + n2(X1+21, YF[k]+2.5))}));
+
+  // 4) Por alcance de la moto: frente de la moto contra la parte trasera del vehículo
+  [['cen','Trasero centrado'],['izq','Trasero excéntrico izq.'],['der','Trasero excéntrico der.']].forEach(([k,t]) =>
+    out.push({grupo:G4, label:`${t}(1) / Frontal moto(2)`, svg: svg(moto(X0-8.5, YF[k], 'r', k==='der'?1:-1) + golpe(X0, YF[k]) + n2(X0-21, YF[k]+2.5))}));
+
+  // 5) Roces, mismo sentido (costados opuestos en contacto)
+  ['cen','del','tra'].forEach(k => out.push({grupo:G5, label:`Lateral ${NOM[k]} der.(1) / Lateral izq. moto(2) — roce, mismo sentido`,
+    svg: svg(moto(XS[k], YB+3, 'r', 1) + roce(XS[k], YB) + n2(XS[k]+12, 37))}));
+  ['tra','cen','del'].forEach(k => out.push({grupo:G5, label:`Lateral ${NOM[k]} izq.(1) / Lateral der. moto(2) — roce, mismo sentido`,
+    svg: svg(moto(XS[k], YT-3, 'r', -1) + roce(XS[k], YT) + n2(XS[k]+12, 15))}));
+
+  // 6) Roces, sentidos contrarios (mismo costado en contacto)
+  ['del','cen','tra'].forEach(k => out.push({grupo:G6, label:`Lateral ${NOM[k]} izq.(1) / Lateral izq. moto(2) — roce, sentidos contrarios`,
+    svg: svg(moto(XS[k], YT-3, 'l', -1) + roce(XS[k], YT) + n2(XS[k]+12, 15))}));
+  ['del','cen','tra'].forEach(k => out.push({grupo:G6, label:`Lateral ${NOM[k]} der.(1) / Lateral der. moto(2) — roce, sentidos contrarios`,
+    svg: svg(moto(XS[k], YB+3, 'l', 1) + roce(XS[k], YB) + n2(XS[k]+12, 37))}));
+
+  return out;
 }
 
 // ── PERSONA ──
@@ -2529,13 +2687,297 @@ function pdfAsimetria(px, s1, s2) {
   return h;
 }
 
+// ── CROQUIS ILUSTRATIVO ──
+// Plano del cruce a escala + vehículos, punto de impacto e indicios medidos con X·Y desde el PR.
+// Coordenadas internas en metros: x hacia el Este, y hacia el Norte, origen en el centro del cruce.
+const CQ_ANG = {EO:0, NS:90, 'NE-SO':45, 'NO-SE':135};
+const CQ_RUMBOS = [['este',0],['noreste',45],['norte',90],['noroeste',135],['oeste',180],['suroeste',225],['sur',270],['sureste',315]];
+const CQ_DIR = {norte:[0,1], sur:[0,-1], este:[1,0], oeste:[-1,0], noreste:[.7071,.7071], noroeste:[-.7071,.7071], sureste:[.7071,-.7071], suroeste:[-.7071,-.7071]};
+const CQ_COL = ['#185FA5','#8B2276','#C2560A','#0F7B5F','#6B5B00','#7A2E2E'];
+const CQ_IND = [['Efracción','E'],['Huella — inicio','H'],['Huella — fin','H'],['Restos / vidrios','R'],['Mancha de fluido','M'],['Otro indicio','O']];
+function cqVal(id){ const e=document.getElementById(id); return e ? String(e.value||'').trim() : ''; }
+function cqNum(id){ const n = parseFloat(cqVal(id).replace(',','.')); return isFinite(n) && n > 0 ? n : null; }
+function cqCoord(id){ const t = cqVal(id).replace(',','.'); if (t==='') return null; const n = parseFloat(t); return isFinite(n) ? n : null; }
+function cqR(name){ const e=document.querySelector('input[name="'+name+'"]:checked'); return e ? e.value : ''; }
+function cqRumbo(vx, vy){ let a = Math.atan2(vy, vx)*180/Math.PI; if (a < 0) a += 360; let best = CQ_RUMBOS[0], d = 999; CQ_RUMBOS.forEach(r => { const dd = Math.min(Math.abs(a-r[1]), 360-Math.abs(a-r[1])); if (dd < d) { d = dd; best = r; } }); return best[0]; }
+function cqDestino(txt){
+  const t = (txt||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+  const pal = t.split(/[^a-z]+/).filter(w => CQ_DIR[w]);
+  return pal.length ? pal[pal.length-1] : null;
+}
+function cqVia(p){
+  return {p, nombre: cqVal('via'+p+'-denom'), ang: CQ_ANG[cqR('via'+p+'-orient')], ancho: cqNum('via'+p+'-ancho-ruta'),
+          sentido: cqR('via'+p+'-sentido'), s1: cqVal('via'+p+'-s1')};
+}
+// Medidas típicas para dibujar cada vehículo (m): largo, ancho, distancia entre ejes, voladizo delantero
+function cqDims(t, i){
+  const tipo = cqR(vehPfx(t,i)+'-tipo');
+  if (t === 'moto') return {L:2.0, W:0.75, wb:1.3, foh:0.4, moto:true};
+  if (t === 'bici') return /Peat/i.test(tipo) ? {L:0.5, W:0.5, wb:0, foh:0, peaton:true} : {L:1.75, W:0.6, wb:1.05, foh:0.35, moto:true};
+  if (t === 'camion') return {L:8.5, W:2.5, wb:4.8, foh:1.4};
+  if (t === 'omnibus') return {L:12, W:2.55, wb:6, foh:2.6};
+  if (/Camioneta|Pick|SUV|Utilit|Furg/i.test(tipo)) return {L:5.3, W:1.9, wb:3.1, foh:0.95};
+  return {L:4.4, W:1.75, wb:2.6, foh:0.9};
+}
+
+// Geometría del cruce: calzadas, esquinas y el PR
+function cqGeom(){
+  if (state.viaType !== 'cruce') return {aviso:'El croquis automático está disponible por ahora para cruces de dos calles.'};
+  const A = cqVia(''), B = cqVia('2');
+  if (A.ang === undefined || B.ang === undefined) return {aviso:'Para dibujar el croquis falta la orientación de las dos vías (hoja Vía → Dimensiones y geometría).'};
+  const faltan = [];
+  const h1 = (A.ancho || (faltan.push('ancho de calzada de '+(A.nombre||'la vía principal')), 8)) / 2;
+  const h2 = (B.ancho || (faltan.push('ancho de calzada de '+(B.nombre||'la vía secundaria')), 8)) / 2;
+  const rad = a => a*Math.PI/180;
+  const u1 = [Math.cos(rad(A.ang)), Math.sin(rad(A.ang))], n1 = [-u1[1], u1[0]];
+  const u2 = [Math.cos(rad(B.ang)), Math.sin(rad(B.ang))], n2 = [-u2[1], u2[0]];
+  const det = n1[0]*n2[1]-n1[1]*n2[0];
+  const inter = (c1, c2) => [(c1*n2[1]-n1[1]*c2)/det, (n1[0]*c2-c1*n2[0])/det];
+  const dot = (a,b) => a[0]*b[0]+a[1]*b[1];
+  const esquinas = [[1,1],[1,-1],[-1,1],[-1,-1]].map(([s1, s2]) => {
+    const d1 = [u1[0]*(Math.sign(s2*dot(n2,u1))||1), u1[1]*(Math.sign(s2*dot(n2,u1))||1)];
+    const d2 = [u2[0]*(Math.sign(s1*dot(n1,u2))||1), u2[1]*(Math.sign(s1*dot(n1,u2))||1)];
+    return {s1, s2, d1, d2, nombre: cqRumbo(d1[0]+d2[0], d1[1]+d2[1]), C: inter(s1*h1, s2*h2)};
+  });
+  return {A, B, h1, h2, u1, u2, n1, n2, inter, dot, esquinas, faltan};
+}
+// Punto medido desde el PR: X a lo largo de la vía principal, Y a lo largo de la vía secundaria (positivo hacia el cruce)
+function cqPunto(G, pr, X, Y){ return [pr.C[0] - pr.d1[0]*X - pr.d2[0]*Y, pr.C[1] - pr.d1[1]*X - pr.d2[1]*Y]; }
+
+function croquisSVG(){
+  const G = cqGeom(); if (G.aviso) return {svg:'', aviso:G.aviso};
+  const {A, B, h1, h2, u1, u2, n1, n2, inter, dot, faltan} = G;
+  const add = (a,b) => [a[0]+b[0], a[1]+b[1]], mul = (a,k) => [a[0]*k, a[1]*k];
+  const prNom = (cqVal('cq-pr')||'').toLowerCase();
+  const pr = G.esquinas.find(e => e.nombre === prNom) || null;
+  // puntos medidos (para ajustar el tamaño del dibujo)
+  const pts = [], vehs = [], inds = [];
+  let pi = null;
+  if (pr) {
+    state.vehs.forEach((t,i) => {
+      const pf = vehPfx(t,i);
+      const fx = cqCoord(pf+'-cq-fx'), fy = cqCoord(pf+'-cq-fy'), tx = cqCoord(pf+'-cq-tx'), ty = cqCoord(pf+'-cq-ty');
+      if ([fx,fy,tx,ty].some(z => z===null)) return;
+      const F = cqPunto(G, pr, fx, fy), T = cqPunto(G, pr, tx, ty);
+      vehs.push({i, t, F, T}); pts.push(F, T);
+    });
+    const px = cqCoord('cq-pi-x'), py = cqCoord('cq-pi-y');
+    if (px!==null && py!==null) { pi = cqPunto(G, pr, px, py); pts.push(pi); }
+    for (let k = 1; k <= cqIndCount; k++) {
+      const x = cqCoord('cq-ind-'+k+'-x'), y = cqCoord('cq-ind-'+k+'-y'), tipo = cqVal('cq-ind-'+k+'-tipo') || 'Otro indicio';
+      if (x===null || y===null) continue;
+      const p = cqPunto(G, pr, x, y); inds.push({k, tipo, p, nota: cqVal('cq-ind-'+k+'-nota')}); pts.push(p);
+    }
+  }
+  let R = Math.max(h1, h2) + 22;
+  pts.forEach(p => { R = Math.max(R, Math.abs(p[0]) + 6, Math.abs(p[1]) + 6); });
+  R = Math.min(R, 80);
+  const P = p => p[0].toFixed(2)+','+(-p[1]).toFixed(2);
+  let veredas = '', cordones = '', lineas = '', textos = '', rampas = '';
+  const vereDef = [];
+  G.esquinas.forEach(({s1, s2, d1, d2, nombre: esq, C}) => {
+    const w1 = cqNum('via-vereda-'+esq) || cqNum('via-vereda-'+cqRumbo(n1[0]*s1, n1[1]*s1));
+    const w2 = cqNum('via2-vereda-'+esq) || cqNum('via2-vereda-'+cqRumbo(n2[0]*s2, n2[1]*s2));
+    if (!w1 || !w2) vereDef.push(esq);
+    const W1 = w1 || 3, W2 = w2 || 3;
+    const Bq = inter(s1*(h1+W1), s2*(h2+W2));
+    const och = cqNum('via-ochava-'+esq) || cqNum('via2-ochava-'+esq);
+    const cosT = Math.max(-0.99, Math.min(0.99, dot(d1,d2)));
+    const ladoOch = och ? och / Math.sqrt(2*(1-cosT)) : 0;
+    const radio = cqNum('via-radio-'+esq);
+    const rc = radio ? Math.min(radio, Math.min(W1, W2) + 6) : Math.min(2.5, Math.min(W1, W2));
+    const far = 3*R;
+    const far1 = add(C, mul(d1, far)), far2 = add(C, mul(d2, far));
+    const bf1 = add(Bq, mul(d1, far)), bf2 = add(Bq, mul(d2, far));
+    // cordón redondeado: arco tangente a los dos cordones (aprox. con curva cuadrática equivalente)
+    const k = rc * Math.tan(Math.acos(cosT)/2) / Math.tan(Math.PI/4);  // tramo tangente
+    const c1 = add(C, mul(d1, k)), c2 = add(C, mul(d2, k));
+    const b1 = add(Bq, mul(d1, ladoOch)), b2 = add(Bq, mul(d2, ladoOch));
+    veredas += `<path d="M${P(far1)} L${P(c1)} Q${P(C)} ${P(c2)} L${P(far2)} L${P(bf2)} L${P(b2)} L${P(b1)} L${P(bf1)} Z" fill="#ECEAE4"/>`;
+    cordones += `<path d="M${P(far1)} L${P(c1)} Q${P(C)} ${P(c2)} L${P(far2)}" fill="none" stroke="#111" stroke-width=".22"/>`;
+    lineas += `<path d="M${P(bf1)} L${P(b1)} L${P(b2)} L${P(bf2)}" fill="none" stroke="#555" stroke-width=".14"/>`;
+    const m1 = add(add(C, mul(d1, Math.max(ladoOch, k)+5)), mul(n1, s1*W1/2));
+    const m2 = add(add(C, mul(d2, Math.max(ladoOch, k)+5)), mul(n2, s2*W2/2));
+    textos += cqTxt(m1, (w1?W1:'≈'+W1)+' m', 1, '#666') + cqTxt(m2, (w2?W2:'≈'+W2)+' m', 1, '#666');
+    if (och) { const mo = add(mul(add(b1,b2), .5), mul([d1[0]+d2[0], d1[1]+d2[1]], 1.3)); textos += cqTxt(mo, 'ochava '+och+' m', .9, '#993C1D'); }
+    if (radio) { const mr = add(C, mul([d1[0]+d2[0], d1[1]+d2[1]], -0.2 + rc*0.55)); textos += cqTxt(add(mr, mul([d1[0]+d2[0], d1[1]+d2[1]], 1.6)), 'R '+radio+' m', .8, '#555'); }
+    const chk = document.getElementById('via-rampa-'+esq);
+    if (chk && chk.checked) {
+      const pr0 = add(C, mul([d1[0]+d2[0], d1[1]+d2[1]], rc*0.35 + 0.9));
+      rampas += `<g transform="translate(${P(pr0).replace(',',' ')})"><rect x="-.8" y="-.8" width="1.6" height="1.6" rx=".2" fill="#2B5BA8"/><circle cx=".05" cy="-.45" r=".17" fill="#fff"/><path d="M-.1 -.25 L-.1 .2 L.35 .2 L.5 .55 M-.1 .02 L.3 .02" stroke="#fff" stroke-width=".13" fill="none"/><path d="M-.15 -.02 A.42 .42 0 1 0 .32 .42" stroke="#fff" stroke-width=".12" fill="none"/></g>`;
+    }
+  });
+  // nombres, ancho de calzada y sentidos
+  let flechas = '';
+  [[A,u1,n1,h1,h2],[B,u2,n2,h2,h1]].forEach(([via,u,n,hh,ho]) => {
+    let ang = via.ang; if (ang > 90) ang -= 180;
+    [1,-1].forEach(sg => { if (via.nombre) textos += cqTxt(mul(u, sg*(ho + 7)), esc(via.nombre.toUpperCase()), 1.5, '#222', -ang, 'bold'); });
+    textos += cqTxt(add(mul(u, R - 4.5), mul(n, hh - 1.1)), 'calzada '+(via.ancho ? via.ancho : '≈'+(hh*2))+' m', 0.95, '#666', -ang);
+    const dest = cqDestino(via.s1), sent = [];
+    if (dest) { const dv = CQ_DIR[dest]; sent.push(Math.sign(dot(dv,u)) || 1); }
+    if (/Doble|dos carriles/i.test(via.sentido)) { if (!sent.length) sent.push(1); sent.push(-sent[0]); }
+    sent.forEach(sd => {
+      const lado = mul(n, -sd*(sent.length > 1 ? hh/2 : 0));
+      [1,-1].forEach(br => { flechas += cqFlecha(add(lado, mul(u, br*(ho + 18))), mul(u, sd)); });
+    });
+  });
+  // PR y ejes de medición (prolongaciones de los cordones)
+  let prSvg = '', medidas = '';
+  if (pr) {
+    const e1 = add(pr.C, mul(pr.d1, -(2*h2 + 4))), e2 = add(pr.C, mul(pr.d2, -(2*h1 + 4)));
+    prSvg += `<line x1="${pr.C[0].toFixed(2)}" y1="${(-pr.C[1]).toFixed(2)}" x2="${e1[0].toFixed(2)}" y2="${(-e1[1]).toFixed(2)}" stroke="#1A9E3A" stroke-width=".16" stroke-dasharray=".6 .4"/><line x1="${pr.C[0].toFixed(2)}" y1="${(-pr.C[1]).toFixed(2)}" x2="${e2[0].toFixed(2)}" y2="${(-e2[1]).toFixed(2)}" stroke="#1A9E3A" stroke-width=".16" stroke-dasharray=".6 .4"/>`;
+    prSvg += `<circle cx="${pr.C[0].toFixed(2)}" cy="${(-pr.C[1]).toFixed(2)}" r=".45" fill="#1A9E3A"/>` + cqTxt(add(pr.C, mul([pr.d1[0]+pr.d2[0], pr.d1[1]+pr.d2[1]], -1.4)), 'PR', 1.2, '#1A9E3A', 0, 'bold');
+  }
+  // vehículos en posición final
+  let autos = '';
+  vehs.forEach(({i, t, F, T}) => {
+    const D = cqDims(t, i), col = CQ_COL[i % CQ_COL.length];
+    let dir = [F[0]-T[0], F[1]-T[1]]; const wb = Math.hypot(dir[0], dir[1]) || 1; dir = [dir[0]/wb, dir[1]/wb];
+    const der = [dir[1], -dir[0]];
+    const mid = mul(add(F, T), .5);
+    const lado = cqVal(vehPfx(t,i)+'-cq-lado');
+    const off = (D.moto || D.peaton) ? 0 : (D.W/2 - 0.15) * (lado === 'Derecho' ? -1 : 1);
+    const front = add(add(F, mul(der, off)), mul(dir, D.foh));
+    const back = add(front, mul(dir, -Math.max(D.L, wb + D.foh + 0.3)));
+    const hw = D.W/2;
+    const q = [add(front, mul(der, hw)), add(front, mul(der, -hw)), add(back, mul(der, -hw)), add(back, mul(der, hw))];
+    const cen = mul(add(front, back), .5);
+    autos += `<polygon points="${q.map(P).join(' ')}" fill="${col}" fill-opacity=".28" stroke="${col}" stroke-width=".2"/>`;
+    if (!D.moto && !D.peaton) { const p1 = add(add(front, mul(dir, -D.L*0.3)), mul(der, hw)), p2 = add(add(front, mul(dir, -D.L*0.3)), mul(der, -hw)); autos += `<line x1="${p1[0].toFixed(2)}" y1="${(-p1[1]).toFixed(2)}" x2="${p2[0].toFixed(2)}" y2="${(-p2[1]).toFixed(2)}" stroke="${col}" stroke-width=".15"/>`; }
+    const tip = add(front, mul(dir, .01));
+    autos += `<polygon points="${P(add(front, mul(der, hw*0.5)))} ${P(add(front, mul(dir, Math.min(0.7, D.L*0.2))))} ${P(add(front, mul(der, -hw*0.5)))}" fill="${col}"/>`;
+    [F, T].forEach(w => { autos += `<circle cx="${w[0].toFixed(2)}" cy="${(-w[1]).toFixed(2)}" r=".18" fill="#fff" stroke="${col}" stroke-width=".1"/>`; });
+    let ang = Math.atan2(dir[1], dir[0]) * 180 / Math.PI;
+    textos += cqTxt(cen, 'V'+(i+1), D.moto||D.peaton ? .9 : 1.2, col, -ang, 'bold');
+  });
+  // etiquetas de puntos sin superponerse
+  const ocup = [];
+  const lugar = (p) => { const OFS = [[1,-1],[1,1],[-1,1],[-1,-1],[1.8,0],[-1.8,0],[0,1.6],[0,-1.6]]; for (const o of OFS) { const q = [p[0]+o[0]*1.05, p[1]+o[1]*1.05]; if (!ocup.some(z => Math.hypot(z[0]-q[0], z[1]-q[1]) < 1.6) && !(pi && Math.hypot(pi[0]-q[0], pi[1]-q[1]) < 1.1)) { ocup.push(q); return q; } } const q = [p[0]+1.05, p[1]-1.05]; ocup.push(q); return q; };
+  // punto de impacto
+  if (pi) autos += `<g transform="translate(${pi[0].toFixed(2)} ${(-pi[1]).toFixed(2)})"><circle r=".9" fill="none" stroke="#D00" stroke-width=".2"/><path d="M-.6 -.6 L.6 .6 M-.6 .6 L.6 -.6" stroke="#D00" stroke-width=".2"/></g>` + cqTxt((ocup.push(add(pi,[1.7,1.3])), add(pi, [1.7, 1.3])), 'PI', 1.05, '#D00', 0, 'bold');
+  // indicios (las huellas se unen de inicio a fin)
+  const usos = {};
+  let huIni = null;
+  inds.forEach(d => {
+    const letra = (CQ_IND.find(x => x[0] === d.tipo) || ['','O'])[1];
+    if (d.tipo === 'Huella — inicio') huIni = d.p;
+    else if (d.tipo === 'Huella — fin' && huIni) { autos += `<line x1="${huIni[0].toFixed(2)}" y1="${(-huIni[1]).toFixed(2)}" x2="${d.p[0].toFixed(2)}" y2="${(-d.p[1]).toFixed(2)}" stroke="#333" stroke-width=".28" stroke-dasharray="1 .35"/>`; huIni = null; }
+    usos[letra] = (usos[letra] || 0) + 1;
+    d.cod = letra + (usos[letra] > 1 || inds.filter(x => (CQ_IND.find(y => y[0] === x.tipo) || ['','O'])[1] === letra).length > 1 ? usos[letra] : '');
+    autos += `<circle cx="${d.p[0].toFixed(2)}" cy="${(-d.p[1]).toFixed(2)}" r=".3" fill="#333"/>`;
+    textos += cqTxt(lugar(d.p), d.cod, 1, '#333', 0, 'bold');
+  });
+  // rosa y escala
+  const Rn = R - 4;
+  const norte = `<g transform="translate(${Rn.toFixed(2)},${(-Rn).toFixed(2)})"><circle r="2.2" fill="#fff" stroke="#333" stroke-width=".12"/><polygon points="0,-2 0.8,0.9 0,0.3 -0.8,0.9" fill="#333"/><text y="-2.6" font-size="1.4" text-anchor="middle" font-weight="bold" fill="#333">N</text></g>`;
+  const ex = -R+2, ey = R-2;
+  const escala = `<g><line x1="${ex}" y1="${ey}" x2="${ex+5}" y2="${ey}" stroke="#333" stroke-width=".2"/><line x1="${ex}" y1="${ey-.5}" x2="${ex}" y2="${ey+.5}" stroke="#333" stroke-width=".15"/><line x1="${ex+5}" y1="${ey-.5}" x2="${ex+5}" y2="${ey+.5}" stroke="#333" stroke-width=".15"/><text x="${ex+2.5}" y="${ey-.8}" font-size="1" text-anchor="middle" fill="#333">5 m</text></g>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-R} ${-R} ${2*R} ${2*R}" style="width:100%;max-width:640px;height:auto;display:block;margin:0 auto;background:#fff;font-family:Arial,sans-serif">
+<defs><clipPath id="cq-clip"><rect x="${-R}" y="${-R}" width="${2*R}" height="${2*R}"/></clipPath></defs>
+<g clip-path="url(#cq-clip)"><rect x="${-R}" y="${-R}" width="${2*R}" height="${2*R}" fill="#F7F7F5"/>${veredas}${lineas}${cordones}${flechas}${rampas}${prSvg}${autos}</g>${textos}${norte}${escala}
+<rect x="${-R}" y="${-R}" width="${2*R}" height="${2*R}" fill="none" stroke="#999" stroke-width=".15"/></svg>`;
+  if (vereDef.length) faltan.push('ancho de vereda en '+[...new Set(vereDef)].join(', ')+' (dibujado con 3 m)');
+  // referencias
+  const refs = [];
+  if (pr) refs.push(`<b style="color:#1A9E3A">PR</b>: esquina ${pr.nombre}, en el cruce de las prolongaciones de los cordones. X a lo largo de ${esc(A.nombre||'la vía principal')}, Y a lo largo de ${esc(B.nombre||'la vía secundaria')}.`);
+  vehs.forEach(({i, t}) => refs.push(`<b style="color:${CQ_COL[i % CQ_COL.length]}">${vehEtiqueta(i)}</b>: posición final (centros de rueda medidos${['moto','bici'].includes(t)?'':' del lado '+(cqVal(vehPfx(t,i)+'-cq-lado')||'izquierdo').toLowerCase()}).`));
+  if (pi) refs.push(`<b style="color:#D00">PI</b>: punto de impacto.`);
+  inds.forEach(d => refs.push(`<b>${d.cod}</b>: ${esc(d.tipo)}${d.nota?' — '+esc(d.nota):''}.`));
+  if (!pr && (state.vehs.some((t,i)=>cqVal(vehPfx(t,i)+'-cq-fx')) || cqVal('cq-pi-x'))) faltan.push('la esquina del PR: sin ella no se pueden ubicar los vehículos ni los indicios');
+  return {svg, faltan, refs, pr, vehs, inds, pi};
+}
+function cqTxt(p, t, size, color, rot, peso){
+  if (rot) { rot = ((rot % 360) + 360) % 360; if (rot > 90 && rot < 270) rot -= 180; if (rot >= 270) rot -= 360; }
+  const x = p[0].toFixed(2), y = (-p[1]).toFixed(2);
+  return `<text x="${x}" y="${y}" font-size="${size}" fill="${color}" text-anchor="middle" dominant-baseline="middle"${peso?' font-weight="'+peso+'"':''}${rot?` transform="rotate(${rot.toFixed(1)} ${x} ${y})"`:''} style="paint-order:stroke;stroke:#fff;stroke-width:.35">${t}</text>`;
+}
+function cqFlecha(c, d){
+  const L = 3.2, w = 0.75;
+  const a = [c[0]-d[0]*L/2, c[1]-d[1]*L/2], b = [c[0]+d[0]*L/2, c[1]+d[1]*L/2];
+  const nx = -d[1], ny = d[0], base = [b[0]-d[0]*1.1, b[1]-d[1]*1.1];
+  const p1 = [base[0]+nx*w, base[1]+ny*w], p2 = [base[0]-nx*w, base[1]-ny*w];
+  const S = p => p[0].toFixed(2)+','+(-p[1]).toFixed(2);
+  return `<line x1="${a[0].toFixed(2)}" y1="${(-a[1]).toFixed(2)}" x2="${base[0].toFixed(2)}" y2="${(-base[1]).toFixed(2)}" stroke="#777" stroke-width=".38"/><polygon points="${S(b)} ${S(p1)} ${S(p2)}" fill="#777"/>`;
+}
+// Tabla de mediciones para el PDF
+function cqTablaMedidas(c){
+  const fil = [];
+  const f = (a,b) => (a===null||a===undefined?'—':a)+' · '+(b===null||b===undefined?'—':b);
+  state.vehs.forEach((t,i) => {
+    const pf = vehPfx(t,i);
+    if (!cqVal(pf+'-cq-fx') && !cqVal(pf+'-cq-tx')) return;
+    fil.push(`<tr><td>${vehEtiqueta(i)}</td><td>Rueda delantera</td><td>${f(cqCoord(pf+'-cq-fx'), cqCoord(pf+'-cq-fy'))}</td></tr><tr><td></td><td>Rueda trasera</td><td>${f(cqCoord(pf+'-cq-tx'), cqCoord(pf+'-cq-ty'))}</td></tr>`);
+  });
+  if (cqVal('cq-pi-x')) fil.push(`<tr><td>PI</td><td>Punto de impacto</td><td>${f(cqCoord('cq-pi-x'), cqCoord('cq-pi-y'))}</td></tr>`);
+  (c.inds||[]).forEach(d => fil.push(`<tr><td>${d.cod}</td><td>${esc(d.tipo)}</td><td>${f(cqCoord('cq-ind-'+d.k+'-x'), cqCoord('cq-ind-'+d.k+'-y'))}</td></tr>`));
+  if (!fil.length) return '';
+  return `<table style="width:100%;border-collapse:collapse;font-size:9px;margin:6px 0" border="1" cellpadding="3"><tr style="background:#f0f0f0"><th style="text-align:left">Ref.</th><th style="text-align:left">Punto</th><th style="text-align:left">X · Y desde el PR (m)</th></tr>${fil.join('')}</table>`;
+}
+function croquisPDF(){
+  const c = croquisSVG();
+  if (!c.svg) return '';
+  const expte = cqVal('nro-expte');
+  return `<div style="page-break-before:always"></div><span class="p-sh p-sh-v">Croquis ilustrativo${expte?' — Expte. '+esc(expte):''}</span>
+<div style="margin:8px 0">${c.svg}</div>
+${c.refs.length?`<div style="font-size:9.5px;line-height:1.5;margin:4px 0"><b>Referencias</b><br>${c.refs.join('<br>')}</div>`:''}
+${cqTablaMedidas(c)}
+<p style="font-size:9px;color:#555;line-height:1.4">Dibujado a escala con los datos cargados en el relevamiento. Los vehículos se dibujan con medidas típicas de su tipo a partir de los centros de rueda medidos. Croquis ilustrativo: no reemplaza la planimetría ni el croquis del perito.${c.faltan && c.faltan.length ? '<br><b>Datos faltantes</b> (dibujados con un valor aproximado, marcado con ≈): '+c.faltan.map(esc).join('; ')+'.' : ''}</p>`;
+}
+// Vista previa dentro de la app
+function verCroquis(){
+  const c = croquisSVG();
+  let ov = document.getElementById('cq-ov');
+  if (!ov) { ov = document.createElement('div'); ov.id = 'cq-ov'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:16px'; ov.onclick = e => { if (e.target === ov) ov.remove(); }; document.body.appendChild(ov); }
+  ov.innerHTML = `<div style="background:#fff;border-radius:10px;padding:12px;max-width:680px;width:100%"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="font-size:13px">🗺 Croquis ilustrativo</b><button type="button" class="btn-sec" onclick="document.getElementById('cq-ov').remove()">Cerrar</button></div>${c.svg || '<p style="font-size:12px;color:#666">'+(c.aviso||'')+'</p>'}${c.refs&&c.refs.length?'<div style="font-size:11px;line-height:1.5;margin-top:8px">'+c.refs.join('<br>')+'</div>':''}${c.faltan&&c.faltan.length?'<p style="font-size:11px;color:#993C1D;margin-top:6px">Falta: '+c.faltan.map(esc).join('; ')+'</p>':''}</div>`;
+}
+
+// ── Formulario de mediciones para el croquis ──
+let cqIndCount = 0;
+function cqReset(){ cqIndCount = 0; return ''; }
+function cqXY(id, lbl){ return `<div class="row2"><div class="field"><label>${lbl} — X (m)</label><input type="number" inputmode="decimal" step=".01" id="${id}-x"></div><div class="field"><label>${lbl} — Y (m)</label><input type="number" inputmode="decimal" step=".01" id="${id}-y"></div></div>`; }
+function cqIndRow(k){
+  return `<div class="imp-card" id="cq-ind-${k}"><div class="imp-card-h"><span>Indicio ${k}</span></div>
+    <div class="row2"><div class="field"><label>Tipo</label><select id="cq-ind-${k}-tipo">${CQ_IND.map(x=>`<option value="${x[0]}">${x[0]}</option>`).join('')}</select></div>
+    <div class="field"><label>Nota</label><input type="text" id="cq-ind-${k}-nota" placeholder="Ej: efracción de 40 cm"></div></div>
+    ${cqXY('cq-ind-'+k, 'Posición')}</div>`;
+}
+function agregarIndicioCq(){ cqIndCount++; const l = document.getElementById('cq-ind-list'); if (l) l.insertAdjacentHTML('beforeend', cqIndRow(cqIndCount)); }
+function quitarIndicioCq(){ if (cqIndCount < 1) return; const el = document.getElementById('cq-ind-'+cqIndCount); if (el) el.remove(); cqIndCount--; }
+function buildMedCroquis(){
+  if (state.viaType !== 'cruce') return '';
+  return `${cqReset()}<div class="sec">
+  <div class="sec-head sh-col">📐 Mediciones para el croquis (X · Y desde el PR)</div>
+  <div class="sec-body">
+    <p style="font-size:11px;color:#888;margin-bottom:8px">El PR es el cruce de las prolongaciones de los cordones de la esquina elegida. <b>X</b> se mide a lo largo de la vía principal (Vía I) y <b>Y</b> a lo largo de la vía secundaria (Vía II), desde el PR hacia el cruce. Si un punto queda del otro lado del PR, cargalo en negativo.</p>
+    <div class="field"><label>Esquina del PR</label><select id="cq-pr"><option value="">Seleccioná...</option>${['Noreste','Noroeste','Sureste','Suroeste'].map(o=>`<option value="${o}">${o}</option>`).join('')}</select></div>
+    <div class="divider"></div>
+    <span class="mc-lbl" style="margin-top:0">Posición final — centro de las ruedas</span>
+    ${state.vehs.map((t,i) => { const pf = vehPfx(t,i); const dosRuedas = t==='moto' || t==='bici';
+      return `<div class="imp-card"><div class="imp-card-h"><span class="vlbl" data-i="${i}">${vehEtiqueta(i)}</span></div>
+      ${dosRuedas ? '' : `<div class="field"><label>Lado medido</label><select id="${pf}-cq-lado"><option value="Izquierdo">Izquierdo</option><option value="Derecho">Derecho</option></select></div>`}
+      <div class="row2"><div class="field"><label>Rueda delantera — X (m)</label><input type="number" inputmode="decimal" step=".01" id="${pf}-cq-fx"></div><div class="field"><label>Rueda delantera — Y (m)</label><input type="number" inputmode="decimal" step=".01" id="${pf}-cq-fy"></div></div>
+      <div class="row2"><div class="field"><label>Rueda trasera — X (m)</label><input type="number" inputmode="decimal" step=".01" id="${pf}-cq-tx"></div><div class="field"><label>Rueda trasera — Y (m)</label><input type="number" inputmode="decimal" step=".01" id="${pf}-cq-ty"></div></div></div>`; }).join('')}
+    <span class="mc-lbl">Punto de impacto</span>
+    ${cqXY('cq-pi', 'Punto de impacto')}
+    <span class="mc-lbl">Indicios en la calzada (efracciones, huellas, restos)</span>
+    <div id="cq-ind-list"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn-sec" onclick="agregarIndicioCq()">+ Agregar indicio</button>
+      <button type="button" class="btn-sec" style="border-color:#999;color:#666" onclick="quitarIndicioCq()">− Quitar último</button>
+    </div>
+    <div class="divider" style="margin:12px 0"></div>
+    <button type="button" class="btn-iniciar" onclick="verCroquis()">🗺 Ver croquis</button>
+  </div>
+</div>`;
+}
+
 // ── DATOS COMPLEMENTARIOS: todo campo completado en la hoja que no se haya impreso arriba ──
 function pdfExtras(sheetId, titulo, cls) {
   const n = state.sheets.findIndex(s=>s.id===sheetId);
   const cont = document.getElementById('ds-'+n);
   if (n < 0 || !cont) return '';
   const acc = __acc || new Set();
-  const skip = id => !id || acc.has(id) || /^gps-|3d|^dyn-|^imp-|relato|-(nombre|dni|fnac-[dmy]|lesion|rol)$/.test(id);
+  const skip = id => !id || acc.has(id) || /^gps-|3d|^dyn-|^imp-|^pc-|^cq-|-cq-|relato|-(nombre|dni|fnac-[dmy]|lesion|rol)$/.test(id);
   const items = [];
   const pref = el => { const fi = el.closest('.victima-ficha'); if(!fi) return ''; const m = fi.id.match(/v(\d+)$/); if (!m) return ''; const les = fi.querySelector('input[name$="-lesion"]:checked'); return ((!les||les.value==='Ileso')?'Ocupante ':'Víctima ')+m[1]+' · '; };
   cont.querySelectorAll('.sec').forEach(sec => {
@@ -2723,6 +3165,7 @@ ${buildDanosObsPDF(p)}${pdfIndicios(p)}`;
   // COLISIÓN
   h += `<span class="p-sh p-sh-c">Colisión</span>
 <div class="p-row"><div class="p-f" style="flex:3"><div class="p-fl">Tipo de colisión (impacto principal)</div><div class="p-fv">${state.colision||'—'}</div></div>${cb('oc-Vuelco')?`<div class="p-f"><div class="p-fl">Tipo de vuelco</div><div class="p-fv">${r('vuelco-tipo')}</div></div>`:''}</div>`;
+  h += pdfPoscol();
 
   // DINÁMICA PREVIA
   const dyn = state.vehs.map((t,i) => {
@@ -2847,6 +3290,7 @@ ${im.det?`<div class="p-f" style="flex:2"><div class="p-fl">Detalle</div><div cl
   });
   __acc = null;
 
+  h += croquisPDF();
   h += `<div class="p-sign"><span>Generado: ${new Date().toLocaleString('es-AR',{hourCycle:'h23'})}</span><span>Perito/Investigador: _________________________</span></div>`;
 
   document.getElementById('pdf-prev').innerHTML = h;
@@ -3930,7 +4374,7 @@ function agRecolectar() {
     ver: 1, ts: Date.now(),
     st: {vehs: state.vehs, viaType: state.viaType, nVias: state.nVias, contexto: state.contexto, cur: state.cur, gps: state.gps, colision: state.colision},
     ram: ramCount,
-    col: colSelected, vals, victimas, tr: trCount, cam: camCount, imp: impCount, sen: senSel,
+    col: colSelected, vals, victimas, tr: trCount, cam: camCount, imp: impCount, pc: pcCount, cqi: cqIndCount, sen: senSel,
     zonas2d: Array.from(cont.querySelectorAll('.vzone.damaged')).map(el => el.id),
     auto: Array.from(cont.querySelectorAll('[data-auto="1"]')).map(el => el.id).filter(Boolean)
   };
@@ -4016,6 +4460,8 @@ function agRestaurar() {
       while (ramCount > Math.max(1, d.ram)) { const el = document.getElementById('ram-'+ramCount); if (el) el.remove(); ramCount--; }
     }
     while (impCount < (d.imp || 1)) agregarImpacto();
+    while (pcCount < (d.pc || 0)) agregarPoscol();
+    while (cqIndCount < (d.cqi || 0)) agregarIndicioCq();
     while (impCount > Math.max(1, d.imp || 1)) { const el = document.getElementById('imp-'+impCount); if (el) el.remove(); impCount--; }
     Object.assign(senSel, d.sen || {});
     Object.keys(senSel).forEach(key => { const [p,t] = key.split('|'); renderSenSel(p, t); });
@@ -4055,7 +4501,13 @@ function agRestaurar() {
       prefs.add(id.split('-')[0]);
     });
     prefs.forEach(updateZonasList);
-    if (d.col && d.col.type) { const el = document.getElementById('c'+d.col.type+'-'+d.col.idx); if (el) { el.classList.add('sel'); colSelected = d.col; } }
+    if (d.col && d.col.type) {
+      const lista = d.col.type==='vm' ? colVM() : colVV();
+      let idx = state.colision ? lista.findIndex(c => c.label === state.colision) : -1;
+      if (idx < 0 && d.col.type !== 'vm') idx = d.col.idx;   // vehículo–vehículo: mismo orden que antes
+      const el = idx >= 0 ? document.getElementById('c'+d.col.type+'-'+idx) : null;
+      if (el) { el.classList.add('sel'); colSelected = {type:d.col.type, idx}; }
+    }
 
     refrescarEtiquetasVeh();
     showSheet(Math.min(d.st.cur || 0, state.sheets.length - 1));
