@@ -1,8 +1,8 @@
 // Service worker: guarda la app en el celular para que abra y funcione sin señal.
 // Al publicar una versión nueva de la app, subí el número de VERSION para que los celulares la actualicen.
-// v3.30-1: DEMO v3.30 (croquis cruce en T y vía recta en ruta). v3.29-1: croquis ilustrativo. v3.28-1: NPAV v3.28 y DEMO v3.28. v3.27-1: cada página se guarda con su propio nombre (index.html = NPAV; la versión académica DEMO aparte),
+// v3.32-1: NPAV v3.32 y DEMO v3.32 (lista de deformaciones y modelo 3D por partes). v3.30-1: DEMO v3.30 (croquis cruce en T y vía recta en ruta). v3.29-1: croquis ilustrativo. v3.28-1: NPAV v3.28 y DEMO v3.28. v3.27-1: cada página se guarda con su propio nombre (index.html = NPAV; la versión académica DEMO aparte),
 //          así una no reemplaza a la otra cuando no hay señal.
-const VERSION = 'v3.30-1';
+const VERSION = 'v3.32-1';
 const APP = 'relev-app-' + VERSION;      // la app y sus librerías
 const MAPA = 'relev-mapa';               // baldosas del mapa ya vistas (se conservan entre versiones)
 const MAX_BALDOSAS = 600;
@@ -23,7 +23,8 @@ const PAGINAS_EXTRA = [
   './ESCEVIAL_DEMO_academico_v3_27_sin_sello.html',
   './ESCEVIAL_DEMO_academico_v3_28_sin_sello.html',
   './ESCEVIAL_DEMO_academico_v3_29_sin_sello.html',
-  './ESCEVIAL_DEMO_academico_v3_30_sin_sello.html'
+  './ESCEVIAL_DEMO_academico_v3_30_sin_sello.html',
+  './ESCEVIAL_DEMO_academico_v3_32_sin_sello.html'
 ];
 const LIBRERIAS = [
   'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',

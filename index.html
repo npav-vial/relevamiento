@@ -55,6 +55,15 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-siz
 .via-opt.sel{border-color:#3B6D11;background:#EAF3DE;}
 .via-opt-icon{font-size:24px;margin-bottom:4px;}
 .via-opt-lbl{font-size:11px;font-weight:500;color:#444;}
+.cf-fam{font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:#888;margin:12px 0 5px;}
+.cf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;}
+.cf-opt{border:2px solid #e0e0e0;border-radius:9px;padding:6px 4px;text-align:center;cursor:pointer;background:#fff;font-size:10px;color:#444;line-height:1.2;}
+.cf-opt svg{width:100%;height:36px;display:block;margin-bottom:3px;}
+.cf-opt.sel{border-color:#3B6D11;background:#EAF3DE;color:#3B6D11;font-weight:600;}
+.cf-opt.off{opacity:.45;cursor:default;}
+.cf-opt em{display:block;font-size:8.5px;color:#993C1D;font-style:normal;margin-top:1px;}
+.cq-mini{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:600;color:#3B6D11;margin:2px 0 6px;}
+.cq-mini svg{width:70px;height:50px;border:1px solid #ddd;border-radius:6px;background:#fff;flex:none;}
 .via-opt.sel .via-opt-lbl{color:#3B6D11;}
 
 .btn-iniciar{width:100%;padding:13px;font-size:14px;font-weight:600;background:#185FA5;color:#fff;border:none;border-radius:10px;cursor:pointer;margin-top:16px;}
@@ -185,7 +194,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-siz
 
 /* ── VISOR 3D ── */
 .visor3d-wrap{position:relative;width:100%;background:#1a1a2e;border-radius:10px;overflow:hidden;margin-bottom:10px;touch-action:none;}
-.visor3d-canvas{display:block;width:100%;height:220px;}
+.visor3d-canvas{display:block;width:100%;height:260px;}
 .visor3d-hint{position:absolute;bottom:6px;left:0;right:0;text-align:center;font-size:10px;color:rgba(255,255,255,.45);pointer-events:none;}
 .visor3d-label{position:absolute;top:8px;left:10px;font-size:10px;color:rgba(255,255,255,.6);font-weight:600;letter-spacing:.04em;}
 .zona3d-list{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;}
@@ -332,6 +341,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-siz
   </div>
 
   <div class="inicio-card">
+    <div class="inicio-title">🗺 Configuración del lugar</div>
+    <div class="inicio-sub">Forma de la calzada para el croquis (láminas del manual de Vialidad). Se puede cambiar después en la hoja Colisión.</div>
+    <div id="conf-grid"></div>
+  </div>
+
+  <div class="inicio-card">
     <div class="inicio-title">🏙️ Contexto del relevamiento</div>
     <div class="inicio-sub">Define si se muestran veredas/ochavas o banquinas/sub banquinas</div>
     <div class="via-selector">
@@ -347,7 +362,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-siz
   </div>
 
   <button class="btn-iniciar" id="btn-iniciar" onclick="iniciar()" disabled>Iniciar relevamiento →</button>
-  <div id="autoria-pie" style="text-align:center;font-size:10px;color:#888;margin:14px 0 0;line-height:1.5">ESCEVIAL v3.29S · Relevamiento de Accidente Vial<br>© 2026 Marcos Napoleón Peralta (NPAV). Todos los derechos reservados.</div>
+  <div id="autoria-pie" style="text-align:center;font-size:10px;color:#888;margin:14px 0 0;line-height:1.5">ESCEVIAL v3.32 · Relevamiento de Accidente Vial<br>© 2026 Marcos Napoleón Peralta (NPAV). Todos los derechos reservados.</div>
   </div>
 </div>
 
@@ -408,7 +423,8 @@ const state = {
   sheets: [],
   cur: 0,
   gps: null,
-  colision: null
+  colision: null,
+  config: null
 };
 
 // ── VEHICLE SELECTION ──
@@ -512,6 +528,7 @@ function iniciar(restaurando) {
 
   buildNav();
   buildHojas();
+  cqAplicarConfig();
   if (state.viaType === 'multiple') dibujarRamales();
   if (restaurando === true) return;
   showSheet(0);
@@ -967,6 +984,30 @@ function buildMedio() {
 </div>`;
 }
 
+// ── DEFORMACIONES DE VEHÍCULOS (v3.32) — lista de la planilla: parte frontal, central y trasera ──
+const DEFORM_VEH = [
+  ['df','Parte frontal',['Paragolpes','Parrilla','Guard. derecho','Guard. izquierdo','Faro derecho','Faro izquierdo','Luz giro derecha','Luz giro izquierda','Capot','Parabrisas','Neumático derecho','Neumático izquierdo','Motor','Radiador']],
+  ['dc','Parte central',['Puerta del. derecha','Puerta del. izquierda','Puerta tras. derecha','Puerta tras. izquierda','Techo','Zócalo derecho','Zócalo izquierdo','Vidrio del. derecho','Vidrio del. izquierdo','Vidrio tras. derecho','Vidrio tras. izquierdo','Espejo lateral derecho','Espejo lateral izquierdo']],
+  ['dt','Parte trasera',['Paragolpes','Guard. derecho','Guard. izquierdo','Tapa baúl / 5ta puerta','Luces derecha','Luces izquierda','Neumático derecho','Neumático izquierdo','Luneta','Luz giro derecha','Luz giro izquierda']]
+];
+function deformId(p, g, o) { return p+'-'+g+'-'+o.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'-'); }
+// Para el control de coherencia: partes marcadas que contradicen "Frente / Trasera / Techo sin daños"
+function deformChoca(p, k) {
+  const g = k==='frente' ? 'df' : k==='trasera' ? 'dt' : 'dc';
+  return DEFORM_VEH.find(x => x[0]===g)[2].filter(o => (k==='techo' ? o==='Techo' : !/^(Guard|Neum)/.test(o)) && (document.getElementById(deformId(p,g,o))||{}).checked).map(o => o + (k==='techo' ? '' : k==='frente' ? ' (parte frontal)' : ' (parte trasera)'));
+}
+function buildDeformVeh(p) {
+  return `<div class="sec">
+  <div class="sec-head sh-veh">📋 Deformaciones — Partes dañadas</div>
+  <div class="sec-body">
+    ${DEFORM_VEH.map(([g,t,ops]) => `<span class="mc-lbl">Deformaciones — ${t}</span>
+    <div class="mc-grid c3">
+      ${ops.map(o=>`<label class="mc-opt a"><input type="checkbox" id="${deformId(p,g,o)}"> ${o}</label>`).join('')}
+    </div>`).join('')}
+  </div>
+</div>`;
+}
+
 // ── VEHÍCULO AUTO ──
 function buildVehAuto(idx, tipo) {
   const p = 'v'+idx;
@@ -1018,19 +1059,23 @@ ${esCamion ? `<div class="sec" id="${p}-arr-sec" style="display:none">
   <div class="sec-body"><div id="${p}-arr-list"></div></div>
 </div>` : ''}
 ${buildNeumaticosSec(p, tipo, 'sh-veh')}
+${buildDeformVeh(p)}
 <div class="sec">
   <div class="sec-head sh-veh">🔍 Deformaciones — Tocá las zonas dañadas</div>
   <div class="sec-body">
-    <p style="font-size:11px;color:#888;margin-bottom:10px">Tocá el modelo 3D para marcar zonas dañadas. Arrastrá para rotar. Las vistas 2D se usan para el PDF.</p>
+    <p style="font-size:11px;color:#888;margin-bottom:10px">Tocá cada parte dañada del modelo 3D: queda en rojo. Tocá de nuevo para desmarcar. Arrastrá para rotar o usá los botones de vista. Lo marcado en 3D y en las vistas 2D sale en el PDF.</p>
 
     <!-- VISOR 3D -->
     <div class="visor3d-wrap" id="${p}-3d-wrap">
-      <canvas class="visor3d-canvas" id="${p}-3d-canvas" height="220"></canvas>
+      <canvas class="visor3d-canvas" id="${p}-3d-canvas" height="260"></canvas>
       <div class="visor3d-label" id="${p}-3d-cat">🚗 Modelo 3D</div>
       <div class="visor3d-hint">Arrastrá para rotar · Tocá para marcar daño</div>
     </div>
+    <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
+      ${[['frente','Frente'],['der','Lado der.'],['atras','Atrás'],['izq','Lado izq.'],['arriba','Arriba']].map(([k,t])=>`<button type="button" onclick="vista3D('${p}','${k}')" style="flex:1;font-size:12px;padding:9px 4px;background:#fff;color:#185FA5;border:1.5px solid #185FA5;border-radius:7px;cursor:pointer;white-space:nowrap">${t}</button>`).join('')}
+    </div>
     <div style="margin-bottom:8px">
-      <span class="mc-lbl" style="margin-top:0">Zonas dañadas (3D):</span>
+      <span class="mc-lbl" style="margin-top:0">Zonas dañadas (3D) — tocá una para quitarla:</span>
       <div class="zona3d-list" id="${p}-3d-zones">
         <span style="font-size:11px;color:#bbb;font-style:italic">Ninguna aún</span>
       </div>
@@ -1050,17 +1095,17 @@ ${buildNeumaticosSec(p, tipo, 'sh-veh')}
       <rect x="80" y="28" width="120" height="64" rx="6" fill="#d0d0d0" stroke="#888" stroke-width="1"/>
       <!-- Zonas interactivas -->
       <!-- FRONTAL -->
-      <rect id="${p}-t-paragf" data-lbl="Paragolpes frontal" class="vzone" x="30" y="20" width="50" height="80" rx="10" fill="transparent" stroke="transparent" stroke-width="1"/>
       <!-- PARRILLA -->
       <rect id="${p}-t-parrilla" data-lbl="Parrilla" class="vzone" x="38" y="42" width="30" height="36" rx="3" fill="transparent" stroke="transparent"/>
       <!-- FAROS -->
-      <rect id="${p}-t-faro-d" data-lbl="Faro derecho" class="vzone" x="34" y="22" width="24" height="22" rx="3" fill="transparent" stroke="transparent"/>
-      <rect id="${p}-t-faro-i" data-lbl="Faro izquierdo" class="vzone" x="34" y="76" width="24" height="22" rx="3" fill="transparent" stroke="transparent"/>
       <!-- CAPO -->
       <rect id="${p}-t-capo" data-lbl="Capó" class="vzone" x="58" y="24" width="28" height="72" rx="3" fill="transparent" stroke="transparent"/>
       <!-- GUARD FRONTAL DER/IZQ -->
       <rect id="${p}-t-guard-fd" data-lbl="Guardabarro frontal der." class="vzone" x="32" y="20" width="50" height="28" rx="4" fill="transparent" stroke="transparent"/>
       <rect id="${p}-t-guard-fi" data-lbl="Guardabarro frontal izq." class="vzone" x="32" y="72" width="50" height="28" rx="4" fill="transparent" stroke="transparent"/>
+      <rect id="${p}-t-faro-d" data-lbl="Faro derecho" class="vzone" x="36" y="22" width="24" height="22" rx="3" fill="transparent" stroke="transparent"/>
+      <rect id="${p}-t-faro-i" data-lbl="Faro izquierdo" class="vzone" x="36" y="76" width="24" height="22" rx="3" fill="transparent" stroke="transparent"/>
+      <rect id="${p}-t-paragf" data-lbl="Paragolpes frontal" class="vzone" x="22" y="20" width="13" height="80" rx="5" fill="transparent" stroke="transparent" stroke-width="1"/>
       <!-- PUERTAS -->
       <rect id="${p}-t-puerta-dd" data-lbl="Puerta delantera der." class="vzone" x="86" y="20" width="50" height="34" rx="0" fill="transparent" stroke="transparent"/>
       <rect id="${p}-t-puerta-di" data-lbl="Puerta delantera izq." class="vzone" x="86" y="66" width="50" height="34" rx="0" fill="transparent" stroke="transparent"/>
@@ -1108,8 +1153,8 @@ ${buildNeumaticosSec(p, tipo, 'sh-veh')}
       <rect id="${p}-ld-faro-d" data-lbl="Faro derecho" class="vzone" x="20" y="38" width="22" height="18" rx="2" fill="transparent" stroke="transparent"/>
       <rect id="${p}-ld-luz-t" data-lbl="Luz trasera der." class="vzone" x="238" y="38" width="22" height="18" rx="2" fill="transparent" stroke="transparent"/>
       <!-- Neumáticos -->
-      <ellipse id="${p}-ld-neum-f" data-lbl="Neumático front. der." cx="82" cy="85" rx="18" ry="15" fill="#aaa" stroke="#666" stroke-width="1.5"/>
-      <ellipse id="${p}-ld-neum-t" data-lbl="Neumático tras. der." cx="198" cy="85" rx="18" ry="15" fill="#aaa" stroke="#666" stroke-width="1.5"/>
+      <ellipse id="${p}-ld-neum-f" data-lbl="Neumático front. der." class="vzone" cx="82" cy="85" rx="18" ry="15" fill="#aaa" stroke="#666" stroke-width="1.5"/>
+      <ellipse id="${p}-ld-neum-t" data-lbl="Neumático tras. der." class="vzone" cx="198" cy="85" rx="18" ry="15" fill="#aaa" stroke="#666" stroke-width="1.5"/>
       <text x="14" y="62" font-size="8" fill="#aaa" text-anchor="middle">◀F</text>
       <text x="266" y="62" font-size="8" fill="#aaa" text-anchor="middle">T▶</text>
     </svg>
@@ -1133,8 +1178,8 @@ ${buildNeumaticosSec(p, tipo, 'sh-veh')}
       <rect id="${p}-li-paragt" data-lbl="Paragolpes trasero (izq)" class="vzone" x="225" y="35" width="35" height="50" rx="6" fill="transparent" stroke="transparent"/>
       <rect id="${p}-li-faro-i" data-lbl="Faro izquierdo" class="vzone" x="20" y="38" width="22" height="18" rx="2" fill="transparent" stroke="transparent"/>
       <rect id="${p}-li-luz-ti" data-lbl="Luz trasera izq." class="vzone" x="238" y="38" width="22" height="18" rx="2" fill="transparent" stroke="transparent"/>
-      <ellipse id="${p}-li-neum-f" data-lbl="Neumático front. izq." cx="82" cy="85" rx="18" ry="15" fill="#aaa" stroke="#666" stroke-width="1.5"/>
-      <ellipse id="${p}-li-neum-t" data-lbl="Neumático tras. izq." cx="198" cy="85" rx="18" ry="15" fill="#aaa" stroke="#666" stroke-width="1.5"/>
+      <ellipse id="${p}-li-neum-f" data-lbl="Neumático front. izq." class="vzone" cx="82" cy="85" rx="18" ry="15" fill="#aaa" stroke="#666" stroke-width="1.5"/>
+      <ellipse id="${p}-li-neum-t" data-lbl="Neumático tras. izq." class="vzone" cx="198" cy="85" rx="18" ry="15" fill="#aaa" stroke="#666" stroke-width="1.5"/>
       <text x="14" y="62" font-size="8" fill="#aaa" text-anchor="middle">◀F</text>
       <text x="266" y="62" font-size="8" fill="#aaa" text-anchor="middle">T▶</text>
     </svg>
@@ -1154,16 +1199,16 @@ ${buildNeumaticosSec(p, tipo, 'sh-veh')}
           <!-- Parrilla -->
           <rect id="${p}-f-parrilla" data-lbl="Parrilla" class="vzone" x="50" y="48" width="60" height="22" rx="3" fill="#ccc" stroke="#aaa" stroke-width="1"/>
           <!-- Faros -->
-          <rect id="${p}-f-faro-d" data-lbl="Faro derecho" class="vzone" x="20" y="32" width="32" height="20" rx="4" fill="#ddd" stroke="#aaa" stroke-width="1"/>
-          <rect id="${p}-f-faro-i" data-lbl="Faro izquierdo" class="vzone" x="108" y="32" width="32" height="20" rx="4" fill="#ddd" stroke="#aaa" stroke-width="1"/>
           <!-- Luz giro -->
-          <rect id="${p}-f-lgiro-d" data-lbl="Luz giro front. der." class="vzone" x="20" y="54" width="24" height="12" rx="2" fill="#eee" stroke="#aaa" stroke-width="1"/>
-          <rect id="${p}-f-lgiro-i" data-lbl="Luz giro front. izq." class="vzone" x="116" y="54" width="24" height="12" rx="2" fill="#eee" stroke="#aaa" stroke-width="1"/>
           <!-- Paragolpes -->
           <rect id="${p}-f-paragolpes" data-lbl="Paragolpes frontal" class="vzone" x="20" y="68" width="120" height="18" rx="4" fill="#d0d0d0" stroke="#aaa" stroke-width="1"/>
           <!-- Guard -->
           <rect id="${p}-f-guard-d" data-lbl="Guardabarro front. der." class="vzone" x="20" y="30" width="28" height="55" rx="4" fill="transparent" stroke="transparent"/>
           <rect id="${p}-f-guard-i" data-lbl="Guardabarro front. izq." class="vzone" x="112" y="30" width="28" height="55" rx="4" fill="transparent" stroke="transparent"/>
+          <rect id="${p}-f-faro-d" data-lbl="Faro derecho" class="vzone" x="20" y="32" width="32" height="20" rx="4" fill="#ddd" stroke="#aaa" stroke-width="1"/>
+          <rect id="${p}-f-faro-i" data-lbl="Faro izquierdo" class="vzone" x="108" y="32" width="32" height="20" rx="4" fill="#ddd" stroke="#aaa" stroke-width="1"/>
+          <rect id="${p}-f-lgiro-d" data-lbl="Luz giro front. der." class="vzone" x="20" y="54" width="24" height="12" rx="2" fill="#eee" stroke="#aaa" stroke-width="1"/>
+          <rect id="${p}-f-lgiro-i" data-lbl="Luz giro front. izq." class="vzone" x="116" y="54" width="24" height="12" rx="2" fill="#eee" stroke="#aaa" stroke-width="1"/>
           <!-- Neumáticos -->
           <rect id="${p}-f-neum-d" data-lbl="Neumático front. der." class="vzone" x="18" y="88" width="30" height="20" rx="4" fill="#aaa" stroke="#666" stroke-width="1.5"/>
           <rect id="${p}-f-neum-i" data-lbl="Neumático front. izq." class="vzone" x="112" y="88" width="30" height="20" rx="4" fill="#aaa" stroke="#666" stroke-width="1.5"/>
@@ -1182,16 +1227,16 @@ ${buildNeumaticosSec(p, tipo, 'sh-veh')}
           <!-- Tapa baúl -->
           <rect id="${p}-r-baul" data-lbl="Tapa baúl / 5ta puerta" class="vzone" x="30" y="30" width="100" height="28" rx="0" fill="transparent" stroke="transparent"/>
           <!-- Luces traseras -->
-          <rect id="${p}-r-luz-d" data-lbl="Luz trasera derecha" class="vzone" x="20" y="32" width="32" height="20" rx="4" fill="#f5a0a0" stroke="#aaa" stroke-width="1"/>
-          <rect id="${p}-r-luz-i" data-lbl="Luz trasera izquierda" class="vzone" x="108" y="32" width="32" height="20" rx="4" fill="#f5a0a0" stroke="#aaa" stroke-width="1"/>
           <!-- Luz giro -->
-          <rect id="${p}-r-lgiro-d" data-lbl="Luz giro tras. der." class="vzone" x="20" y="54" width="24" height="12" rx="2" fill="#f5c0a0" stroke="#aaa" stroke-width="1"/>
-          <rect id="${p}-r-lgiro-i" data-lbl="Luz giro tras. izq." class="vzone" x="116" y="54" width="24" height="12" rx="2" fill="#f5c0a0" stroke="#aaa" stroke-width="1"/>
           <!-- Paragolpes -->
           <rect id="${p}-r-paragolpes" data-lbl="Paragolpes trasero" class="vzone" x="20" y="68" width="120" height="18" rx="4" fill="#d0d0d0" stroke="#aaa" stroke-width="1"/>
           <!-- Guard -->
           <rect id="${p}-r-guard-d" data-lbl="Guardabarro tras. der." class="vzone" x="20" y="30" width="28" height="55" rx="4" fill="transparent" stroke="transparent"/>
           <rect id="${p}-r-guard-i" data-lbl="Guardabarro tras. izq." class="vzone" x="112" y="30" width="28" height="55" rx="4" fill="transparent" stroke="transparent"/>
+          <rect id="${p}-r-luz-d" data-lbl="Luz trasera derecha" class="vzone" x="20" y="32" width="32" height="20" rx="4" fill="#f5a0a0" stroke="#aaa" stroke-width="1"/>
+          <rect id="${p}-r-luz-i" data-lbl="Luz trasera izquierda" class="vzone" x="108" y="32" width="32" height="20" rx="4" fill="#f5a0a0" stroke="#aaa" stroke-width="1"/>
+          <rect id="${p}-r-lgiro-d" data-lbl="Luz giro tras. der." class="vzone" x="20" y="54" width="24" height="12" rx="2" fill="#f5c0a0" stroke="#aaa" stroke-width="1"/>
+          <rect id="${p}-r-lgiro-i" data-lbl="Luz giro tras. izq." class="vzone" x="116" y="54" width="24" height="12" rx="2" fill="#f5c0a0" stroke="#aaa" stroke-width="1"/>
           <!-- Neumáticos -->
           <rect id="${p}-r-neum-d" data-lbl="Neumático tras. der." class="vzone" x="18" y="88" width="30" height="20" rx="4" fill="#aaa" stroke="#666" stroke-width="1.5"/>
           <rect id="${p}-r-neum-i" data-lbl="Neumático tras. izq." class="vzone" x="112" y="88" width="30" height="20" rx="4" fill="#aaa" stroke="#666" stroke-width="1.5"/>
@@ -1590,6 +1635,10 @@ function buildVehBici(idx) {
     <div class="mc-grid c3">
       ${['Sin defectos','Frenos defic.','Neumático pinchado','Sin luces','Rueda rota','Cuadro dañado'].map(function(v){return '<label class="mc-opt g"><input type="checkbox" id="'+p+'-def-'+v.replace(/ \./g,'').replace(/ /g,'-')+'"> '+v+'</label>';}).join('')}
     </div>
+    <span class="mc-lbl">Visibilidad — luces y catadióptricos</span>
+    <div class="mc-grid">
+      ${[['luz-del','Luz delantera blanca'],['luz-tra','Luz trasera roja'],['luz-enc','Luces encendidas al momento del hecho'],['cat-del','Catadióptrico delantero'],['cat-tra','Catadióptrico trasero'],['cat-ped','Catadióptricos en pedales'],['cat-rue','Catadióptricos en ruedas'],['vis-ninguno','Sin luces ni catadióptricos']].map(function(o){return '<label class="mc-opt g"><input type="checkbox" id="'+p+'-'+o[0]+'"> '+o[1]+'</label>';}).join('')}
+    </div>
   </div>
 </div>
 <div class="sec">
@@ -1683,6 +1732,10 @@ function buildVehMoto(idx) {
       <label class="mc-opt m"><input type="checkbox" id="${p}-sobrc"> Sobrecargado</label>
       <label class="mc-opt m"><input type="checkbox" id="${p}-cinta-ref"> Con cinta reflectiva</label>
     </div>
+    <span class="mc-lbl">Luz delantera al momento del hecho</span>
+    <div class="mc-grid c3">
+      ${['Encendida','Apagada','Se ignora'].map(v=>`<label class="mc-opt m"><input type="radio" name="${p}-luz-hecho" value="${v}"> ${v}</label>`).join('')}
+    </div>
   </div>
 </div>
 ${buildEmergencia(p,'sh-moto','m')}
@@ -1712,14 +1765,18 @@ ${buildNeumaticosSec(p, 'moto', 'sh-moto')}`;
 
 // ── COLISIÓN ──
 function buildColision() {
-  const hasMoto = state.vehs.includes('moto');
-  const hasAuto = ['auto','camion','omnibus','bici','otro'].some(v => state.vehs.includes(v));
+  // v3.31 — moto y bicicleta comparten las láminas de dos ruedas
+  const hasMoto = state.vehs.some(v => v === 'moto' || v === 'bici');
+  const hasAuto = ['auto','camion','omnibus','otro'].some(v => state.vehs.includes(v));
+  const dosR = cqDosRuedas();
+  const titDos = {moto:'Motocicleta', bici:'Bicicleta', 'moto/bici':'Motocicleta / Bicicleta'}[dosR];
+  const titDosDos = state.vehs.filter(v => v === 'bici').length >= 2 && !state.vehs.includes('moto') ? 'Bici — Bici' : dosR === 'moto/bici' ? 'Moto — Bicicleta' : 'Moto — Moto';
 
   let html = `<div class="sec"><div class="sec-head sh-col">💥 Tipo de colisión</div><div class="sec-body">
     <p style="font-size:11px;color:#888;margin-bottom:10px">Tocá el diagrama que corresponde al <b>impacto principal (1°)</b>. Si hubo más impactos, cargalos en "Secuencia de impactos".</p>`;
 
   // Siempre mostrar vehículo-vehículo si hay más de un vehículo no-moto
-  const autoCount = state.vehs.filter(v => v !== 'moto').length;
+  const autoCount = state.vehs.filter(v => v !== 'moto' && v !== 'bici').length;
 
   if (autoCount >= 2 || (autoCount >= 1 && !hasMoto)) {
     html += `<div class="col-section-title">Vehículo — Vehículo</div>
@@ -1730,7 +1787,7 @@ function buildColision() {
   }
 
   if (hasMoto && hasAuto) {
-    html += `<div class="col-section-title">Vehículo — Motocicleta</div>
+    html += `<div class="col-section-title">Vehículo — ${titDos}</div>
     <div class="col-grid" id="col-vm">` + colVM().map((c,i,arr)=>`${(i===0||arr[i-1].grupo!==c.grupo)?`<div class="col-grupo">${c.grupo}</div>`:''}
     <div class="col-opt" id="cvm-${i}" onclick="selCol('vm',${i})">
       ${c.svg}<div class="col-opt-lbl">${c.label}</div>
@@ -1738,7 +1795,7 @@ function buildColision() {
   }
 
   if (hasMoto && !hasAuto) {
-    html += `<div class="col-section-title">Moto — Moto</div>
+    html += `<div class="col-section-title">${titDosDos}</div>
     <div class="col-grid">` + colVV().slice(0,6).map((c,i)=>`
     <div class="col-opt" id="cmm-${i}" onclick="selCol('mm',${i})">
       ${c.svg}<div class="col-opt-lbl">${c.label}</div>
@@ -1841,7 +1898,7 @@ function buildColision() {
 
 // ── DINÁMICA PREVIA ──
 const SENTIDOS = ['Norte → Sur','Sur → Norte','Este → Oeste','Oeste → Este','Noreste → Suroeste','Suroeste → Noreste','Noroeste → Sureste','Sureste → Noroeste','Detenido / estacionado'];
-const MANIOBRAS = ['Circulaba en línea recta','Giro a la izquierda','Giro a la derecha','Giro en U','Cambio de carril','Adelantamiento','Frenando / desacelerando','Maniobra evasiva (esquiva obstáculo / carril cortado)','Detenido','Marcha atrás','Saliendo de estacionamiento','Cruzando la calzada (peatón)'];
+const MANIOBRAS = ['Circulaba en línea recta','Giro a la izquierda','Giro a la derecha','Giro en U','Cambio de carril','Adelantamiento','Frenando / desacelerando','Maniobra evasiva (esquiva obstáculo / carril cortado)','Detenido','Marcha atrás','Saliendo de estacionamiento','Cruzando la calzada (peatón)','Cruzando la calzada (ciclista)','Ingreso a la calzada desde la banquina'];
 const CARRILES = ['Carril 1 (izquierdo / rápido)','Carril 2','Carril 3','Carril 4','Carril 5','Carril único','Banquina derecha','Banquina izquierda','Carril exclusivo (Metrobus / bus)','Colectora / ramal de acceso','Bicisenda / ciclovía'];
 function toggleDetenido(i){
   const det = radioVal('dyn-'+i+'-man')==='Detenido' || (document.getElementById('dyn-'+i+'-sent')||{}).value==='Detenido / estacionado';
@@ -2093,7 +2150,7 @@ function generarRelato() {
     else if (sent) s += ` circulaba en sentido ${sent.replace(' → ',' a ')}`;
     else s += ' circulaba';
     if (car && !detenido) s += ` por el ${car.replace(/ \(.*\)/,'').toLowerCase()}${/\(/.test(car)?' ('+car.match(/\((.*)\)/)[1]+')':''}`;
-    const MAN = {'Frenando / desacelerando':', mientras frenaba / desaceleraba','Detenido':'','Maniobra evasiva (esquiva obstáculo / carril cortado)':', realizando una maniobra evasiva','Cruzando la calzada (peatón)':', cruzando la calzada'};
+    const MAN = {'Frenando / desacelerando':', mientras frenaba / desaceleraba','Detenido':'','Maniobra evasiva (esquiva obstáculo / carril cortado)':', realizando una maniobra evasiva','Cruzando la calzada (peatón)':', cruzando la calzada','Cruzando la calzada (ciclista)':', cruzando la calzada','Ingreso a la calzada desde la banquina':', ingresando a la calzada desde la banquina'};
     if (detenido) { /* vehículo detenido: no se describe maniobra */ }
     else if (man!=='—' && man!=='Circulaba en línea recta') s += (man in MAN) ? MAN[man] : `, realizando la maniobra de ${man.toLowerCase()}`;
     else if (man==='Circulaba en línea recta') s += ' en línea recta';
@@ -2192,7 +2249,14 @@ function flecha(x, y, inv) {
              : `<path d="M${x} ${y} h10" stroke="#888" stroke-width="1.2"/><polygon points="${x+10},${y-2.5} ${x+14},${y} ${x+10},${y+2.5}" fill="#888"/>`;
 }
 
-function colVM() {
+// v3.31 — La bicicleta usa las mismas láminas que la moto; solo cambia el nombre en las etiquetas
+function cqDosRuedas(){ const m = state.vehs.includes('moto'), b = state.vehs.includes('bici'); return m && b ? 'moto/bici' : b ? 'bici' : 'moto'; }
+function colVM(){
+  const w = cqDosRuedas(); if (w === 'moto') return colVMbase();
+  const r = t => String(t).replace(/\bmoto\b/g, w);
+  return colVMbase().map(c => Object.assign({}, c, {label: r(c.label), grupo: r(c.grupo)}));
+}
+function colVMbase() {
   // v3.27 — Catálogo completo vehículo–moto según las láminas del autor (27 tipos) + 2 angulares.
   // Convención de los dibujos: el vehículo (1) circula hacia la derecha (→);
   // su lado izquierdo queda ARRIBA y su lado derecho ABAJO.
@@ -2258,6 +2322,13 @@ function colVM() {
   ['del','cen','tra'].forEach(k => out.push({grupo:G6, label:`Lateral ${NOM[k]} der.(1) / Lateral der. moto(2) — roce, sentidos contrarios`,
     svg: svg(moto(XS[k], YB+3, 'l', 1) + roce(XS[k], YB) + n2(XS[k]+12, 37))}));
 
+  // v3.31 — Alcance oblicuo: la moto/bici sale de la banquina y cruza en diagonal delante del vehículo
+  const G8 = 'Alcance oblicuo — ingreso desde la banquina';
+  const enDiag = (cx, cy, ang, lado) => `<g transform="rotate(${ang} ${cx} ${cy})">${moto(cx, cy, 'r', lado)}</g>`;
+  out.push({grupo:G8, label:'Frontal excéntrico der.(1) / Trasero-lateral izq. moto(2) — alcance oblicuo, cruza desde la banquina derecha',
+    svg: svg(enDiag(59.7, 23.96, -40, -1) + golpe(52.5, 27) + n2(71, 38))});
+  out.push({grupo:G8, label:'Frontal excéntrico izq.(1) / Trasero-lateral der. moto(2) — alcance oblicuo, cruza desde la izquierda',
+    svg: svg(enDiag(59.7, 22.04, 40, 1) + golpe(52.5, 19) + n2(71, 13))});
   return out;
 }
 
@@ -2330,7 +2401,15 @@ function buildVictimaFicha(p, numVic, esExtra) {
     <label class="mc-opt p"><input type="checkbox" id="${vp}-guantes"> Guantes</label>
     <label class="mc-opt p"><input type="checkbox" id="${vp}-ninguno"> Ninguno</label>
     <label class="mc-opt p"><input type="checkbox" id="${vp}-noces"> No necesita</label>
-  </div>
+  </div>${(() => { const t = state.vehs[parseInt(String(p).replace(/\D/g,''))]; if (t !== 'moto' && t !== 'bici') return '';
+    const tonos = ['Blanca / muy clara','Clara','Oscura','Alta visibilidad (flúo)'];
+    return `<span class="mc-lbl">Conspicuidad — color de la vestimenta (torso)</span>
+  <div class="mc-grid">${tonos.map(val=>`<label class="mc-opt p"><input type="radio" name="${vp}-vest-torso" value="${val}"> ${val}</label>`).join('')}</div>
+  <span class="mc-lbl">Conspicuidad — color de la vestimenta (piernas)</span>
+  <div class="mc-grid">${tonos.map(val=>`<label class="mc-opt p"><input type="radio" name="${vp}-vest-piernas" value="${val}"> ${val}</label>`).join('')}</div>
+  <span class="mc-lbl">Elementos retrorreflectivos</span>
+  <div class="mc-grid">${[['rr-casco','Cintas en el casco'],['rr-campera','Cintas en campera / ropa'],['rr-mochila','En mochila / caja de reparto'],['rr-calzado','En calzado / tobillos'],['rr-ninguno','Sin elementos retrorreflectivos']].map(o=>`<label class="mc-opt p"><input type="checkbox" id="${vp}-${o[0]}"> ${o[1]}</label>`).join('')}</div>
+  <p style="font-size:10px;color:#888;margin:4px 0 0">De noche se percibe primero el contraste: la ropa blanca devuelve entre 7 y 20 veces más luz que la oscura (factor de luminancia), y las luces bajas iluminan primero las piernas.</p>`; })()}
   <span class="mc-lbl">Condiciones psicofísicas</span>
   <div class="mc-grid c3">
     ${['Normal','Alcohol s/prueba','Alcohol c/prueba','Drogas','Fármacos','Sueño/fatiga','No se puede precisar'].map(val=>`<label class="mc-opt p"><input type="radio" name="${vp}-psico" value="${val}"> ${val}</label>`).join('')}
@@ -2687,14 +2766,125 @@ function pdfAsimetria(px, s1, s2) {
   return h;
 }
 
-// ── CROQUIS ILUSTRATIVO ──
-// Plano del cruce a escala + vehículos, punto de impacto e indicios medidos con X·Y desde el PR.
-// Coordenadas internas en metros: x hacia el Este, y hacia el Norte, origen en el centro del cruce.
+// ── CROQUIS ILUSTRATIVO (v3.31) ──
+// Dos motores de dibujo, según la configuración del lugar (láminas del manual de Vialidad):
+//  · Intersecciones: plano del cruce a escala; los puntos se miden con X·Y desde el PR (una esquina o el centro).
+//  · Tramos y curvas: plano de la ruta a escala; los puntos se miden con la distancia desde el PR (a lo largo del
+//    borde de referencia) y la distancia a ese borde (positiva hacia la calzada, negativa hacia la banquina).
+// Coordenadas internas en metros: x hacia el Este, y hacia el Norte.
 const CQ_ANG = {EO:0, NS:90, 'NE-SO':45, 'NO-SE':135};
 const CQ_RUMBOS = [['este',0],['noreste',45],['norte',90],['noroeste',135],['oeste',180],['suroeste',225],['sur',270],['sureste',315]];
 const CQ_DIR = {norte:[0,1], sur:[0,-1], este:[1,0], oeste:[-1,0], noreste:[.7071,.7071], noroeste:[-.7071,.7071], sureste:[.7071,-.7071], suroeste:[-.7071,-.7071]};
 const CQ_COL = ['#185FA5','#8B2276','#C2560A','#0F7B5F','#6B5B00','#7A2E2E'];
-const CQ_IND = [['Efracción','E'],['Huella — inicio','H'],['Huella — fin','H'],['Restos / vidrios','R'],['Mancha de fluido','M'],['Otro indicio','O']];
+const CQ_IND = [['Efracción','E'],['Restos / vidrios','R'],['Restos plásticos','RP'],['Mancha de fluido','M'],['Prenda / objeto personal','P'],['Huella — inicio','H'],['Huella — fin','H'],['Otro indicio','O']];
+let cqK = 1;   // escala de textos y marcas (crece en los tramos largos)
+
+// Catálogo de configuraciones. ok:false = se muestra pero todavía no se dibuja.
+const CQ_CONF = [
+  {k:'x4',     fam:'Intersecciones', lbl:'4 vías (cruce en X)',          motor:'int',   ok:true},
+  {k:'t',      fam:'Intersecciones', lbl:'Intersección en T',            motor:'int',   ok:true},
+  {k:'desf1',  fam:'Intersecciones', lbl:'Cruce desfasado 1',            motor:'int',   ok:true},
+  {k:'desf2',  fam:'Intersecciones', lbl:'Cruce desfasado 2',            motor:'int',   ok:true},
+  {k:'rot',    fam:'Intersecciones', lbl:'Rotonda',                      motor:'int',   ok:true},
+  {k:'v5',     fam:'Intersecciones', lbl:'5 vías',                       motor:'int',   ok:false},
+  {k:'x4c5',   fam:'Intersecciones', lbl:'4 vías – 5 carriles',          motor:'int',   ok:false},
+  {k:'darsx',  fam:'Intersecciones', lbl:'4 vías con dársenas de giro',  motor:'int',   ok:false},
+  {k:'retorno',fam:'Intersecciones', lbl:'Vía dividida con retorno',     motor:'int',   ok:false},
+  {k:'dars1',  fam:'Dársenas',       lbl:'Giro hacia dársena 1',         motor:'tramo', ok:false},
+  {k:'dars2',  fam:'Dársenas',       lbl:'Giro hacia dársena 2',         motor:'tramo', ok:false},
+  {k:'recta',  fam:'Tramos y curvas',lbl:'Vía recta',                    motor:'tramo', ok:true, defl:0},
+  {k:'curva1', fam:'Tramos y curvas',lbl:'Curva 1',                      motor:'tramo', ok:true, defl:35,  R:150},
+  {k:'curva2', fam:'Tramos y curvas',lbl:'Curva 2',                      motor:'tramo', ok:true, defl:120, R:60},
+  {k:'contra', fam:'Tramos y curvas',lbl:'Curva y contracurva',          motor:'tramo', ok:true, defl:40,  R:80},
+  {k:'c90',    fam:'Tramos y curvas',lbl:'Curva a 90°',                  motor:'tramo', ok:true, defl:90,  R:40},
+  {k:'c120',   fam:'Tramos y curvas',lbl:'Curva a 120°',                 motor:'tramo', ok:true, defl:60,  R:50},
+  {k:'sin1',   fam:'Tramos y curvas',lbl:'Curva sinuosa 1',              motor:'tramo', ok:true, defl:70,  R:40},
+  {k:'sin2',   fam:'Tramos y curvas',lbl:'Curva sinuosa 2',              motor:'tramo', ok:true, defl:70,  R:40},
+  {k:'s21',    fam:'Tramos y curvas',lbl:'Sistema 2 + 1',                motor:'tramo', ok:false},
+  {k:'racc',   fam:'Intercambiadores',lbl:'Rampa de acceso',             motor:'tramo', ok:false},
+  {k:'acc_ac', fam:'Intercambiadores',lbl:'Acceso con carril de aceleración', motor:'tramo', ok:false},
+  {k:'rsal',   fam:'Intercambiadores',lbl:'Rampa de salida',             motor:'tramo', ok:false},
+  {k:'sal_ac', fam:'Intercambiadores',lbl:'Salida con carril de aceleración', motor:'tramo', ok:false},
+  {k:'sal_dir',fam:'Intercambiadores',lbl:'Rampa de salida directa',     motor:'tramo', ok:false},
+  {k:'y',      fam:'Intercambiadores',lbl:'Empalme en Y',                motor:'tramo', ok:false},
+  {k:'y4',     fam:'Intercambiadores',lbl:'Empalme en Y de 4 carriles',  motor:'tramo', ok:false}
+];
+const CQ_MINI = {
+  x4:'M0 16H18Q22 16 22 12V0M38 0V12Q38 16 42 16H60M0 28H18Q22 28 22 32V44M38 44V32Q38 28 42 28H60',
+  t:'M16 0V44M32 0V12Q32 16 36 16H60M32 44V32Q32 28 36 28H60',
+  desf1:'M0 16H12Q16 16 16 12V0M28 0V12Q28 16 32 16H60M0 28H28Q32 28 32 32V44M44 44V32Q44 28 48 28H60',
+  desf2:'M0 16H28Q32 16 32 12V0M44 0V12Q44 16 48 16H60M0 28H12Q16 28 16 32V44M28 44V32Q28 28 32 28H60',
+  rot:'M0 16H14Q20 16 22 10V0M38 0V10Q40 16 46 16H60M0 28H14Q20 28 22 34V44M38 44V34Q40 28 46 28H60M36 22A6 6 0 1 1 24 22A6 6 0 1 1 36 22',
+  v5:'M0 18H20L24 0M33 0L32 14L58 4M60 16L38 22L56 44M44 44L30 28L22 44M12 44L20 28H0',
+  x4c5:'M0 8H12V0M48 0V8H60M0 36H12V44M48 44V36H60',
+  darsx:'M0 13Q18 14 22 0M38 0Q42 14 60 13M0 31Q18 30 22 44M38 44Q42 30 60 31M24 15L28 18H24ZM36 15V18H32ZM24 29L28 26H24ZM36 29V26H32Z',
+  retorno:'M0 4H60M0 40H60M0 16H20Q24 16 24 20V24Q24 28 20 28H0M60 16H40Q36 16 36 20V24Q36 28 40 28H60',
+  dars1:'M6 0V44M54 0V44M30 0V18Q30 24 38 28V44',
+  dars2:'M10 0V44M50 0V18Q50 24 42 28V44',
+  recta:'M2 16H58M2 28H58',
+  curva1:'M4 28Q30 6 56 28M10 36Q30 18 50 36',
+  curva2:'M8 42Q8 4 30 4Q52 4 52 42M16 42Q16 14 30 14Q44 14 44 42',
+  contra:'M0 34H12Q20 34 26 24Q32 14 42 14H60M0 42H12Q24 42 30 32Q34 24 44 24H60',
+  c90:'M4 8H32Q52 8 52 28V44M4 18H30Q42 18 42 30V44',
+  c120:'M2 10H32Q42 10 48 20L58 38M2 20H30Q36 20 40 28L48 42',
+  sin1:'M2 14Q16 40 30 22Q44 4 58 30M2 24Q16 48 30 32Q44 14 58 40',
+  sin2:'M2 30Q16 4 30 22Q44 40 58 14M2 40Q16 14 30 32Q44 50 58 24',
+  s21:'M2 6H58M2 38H58M18 17L42 27',
+  racc:'M2 34H58M2 22H26Q42 20 56 4M36 22Q46 18 58 12',
+  acc_ac:'M2 36H58M2 22H10Q16 16 26 16H50Q54 16 58 10',
+  rsal:'M2 8H58M2 22H24Q40 24 56 40M36 24H58',
+  sal_ac:'M2 8H58M2 28H12Q18 34 26 34H48Q54 34 58 38',
+  sal_dir:'M2 8H58M2 22H18L56 40M34 24H58',
+  y:'M0 14H24Q40 14 52 0M0 30H24Q40 30 52 44M30 22Q42 18 60 8M30 22Q42 26 60 36',
+  y4:'M0 10H22Q40 10 50 0M0 34H22Q40 34 50 44M28 22Q42 16 60 6M28 22Q42 28 60 38'
+};
+const CQ_MINI_DASH = {
+  x4c5:'M0 16H10M0 22H10M0 28H10M50 16H60M50 22H60M50 28H60M20 0V6M30 0V6M40 0V6M20 44V38M30 44V38M40 44V38',
+  dars1:'M18 0V44M42 0V44', dars2:'M30 0V44',
+  s21:'M2 16H18M2 28H18M42 16H58M42 28H58', racc:'M2 28H20M44 28H58', acc_ac:'M2 28H58', rsal:'M2 15H58', sal_ac:'M2 18H58', sal_dir:'M2 15H58',
+  y:'M0 22H22M34 10Q44 6 54 0M34 34Q44 38 54 44', y4:'M0 16H20M0 22H20M0 28H20M34 10Q44 6 54 0M34 34Q44 38 54 44'
+};
+function cqMini(k){
+  return `<svg viewBox="0 0 60 44" fill="none"><path d="${CQ_MINI[k]||''}" stroke="#333" stroke-width="1.6" stroke-linecap="round"/>${CQ_MINI_DASH[k]?`<path d="${CQ_MINI_DASH[k]}" stroke="#666" stroke-width="1" stroke-dasharray="3 2"/>`:''}</svg>`;
+}
+function cqConfDef(k){ return CQ_CONF.find(c => c.k === k) || null; }
+// Configuración en uso: la elegida, o la que corresponde al tipo de siniestro si no se eligió ninguna
+function cqConf(){ return state.config || (state.viaType === 'cruce' ? 'x4' : state.viaType === 'unica' ? 'recta' : null); }
+function renderConfGrid(){
+  const box = document.getElementById('conf-grid'); if (!box) return;
+  const fams = [...new Set(CQ_CONF.map(c => c.fam))];
+  box.innerHTML = fams.map(f => `<div class="cf-fam">${f}</div><div class="cf-grid">${CQ_CONF.filter(c => c.fam === f).map(c =>
+    `<div class="cf-opt${c.ok?'':' off'}${state.config===c.k?' sel':''}" id="cf-${c.k}" ${c.ok?`onclick="elegirConfig('${c.k}')"`:''}>${cqMini(c.k)}<span>${c.lbl}</span>${c.ok?'':'<em>próximamente</em>'}</div>`).join('')}</div>`).join('');
+}
+function elegirConfig(k){
+  const d = cqConfDef(k); if (!d || !d.ok) return;
+  setConfig(k);
+  if (!state.sheets.length) setVia(d.motor === 'tramo' ? 'unica' : 'cruce');
+}
+function setConfig(k){
+  state.config = k || null;
+  document.querySelectorAll('.cf-opt').forEach(el => el.classList.toggle('sel', el.id === 'cf-'+k));
+  const s = document.getElementById('cq-config'); if (s && s.value !== k) s.value = k || '';
+  cqAplicarConfig();
+}
+// Muestra u oculta los datos que pide cada configuración y cambia los rótulos X/Y
+function cqAplicarConfig(){
+  const k = cqConf(), d = cqConfDef(k), tramo = d && d.motor === 'tramo';
+  const sh = (id, on) => { const e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none'; };
+  const s = document.getElementById('cq-config'); if (s && k && s.value !== k) s.value = k;
+  sh('cq-int-wrap', !tramo); sh('cq-tramo-wrap', tramo);
+  sh('cq-t-wrap', k === 't'); sh('cq-desf-wrap', k === 'desf1' || k === 'desf2'); sh('cq-rot-wrap', k === 'rot');
+  sh('cq-curva-wrap', tramo && k !== 'recta');
+  const df = document.getElementById('cq-defl'); if (df) df.placeholder = d && d.defl ? d.defl+' (típico)' : '';
+  const rr = document.getElementById('cq-radio'); if (rr) rr.placeholder = d && d.R ? d.R+' (típico)' : '';
+  document.querySelectorAll('.cq-lx').forEach(e => e.textContent = tramo ? 'desde el PR' : 'X');
+  document.querySelectorAll('.cq-ly').forEach(e => e.textContent = tramo ? 'al borde' : 'Y');
+  const mini = document.getElementById('cq-mini');
+  if (mini) mini.innerHTML = d ? `${cqMini(k)}<span>${d.lbl}${d.ok?'':' — <b style="color:#993C1D">todavía no se dibuja</b>'}</span>` : '';
+  const av = document.getElementById('cq-conf-aviso');
+  if (av) av.textContent = d && d.motor === 'int' && nVias() < 2 ? 'Esta configuración necesita dos vías cargadas. En la pantalla de inicio elegí "Cruce a nivel" (vía principal y vía secundaria).' : '';
+}
+
 function cqVal(id){ const e=document.getElementById(id); return e ? String(e.value||'').trim() : ''; }
 function cqNum(id){ const n = parseFloat(cqVal(id).replace(',','.')); return isFinite(n) && n > 0 ? n : null; }
 function cqCoord(id){ const t = cqVal(id).replace(',','.'); if (t==='') return null; const n = parseFloat(t); return isFinite(n) ? n : null; }
@@ -2709,6 +2899,7 @@ function cqVia(p){
   return {p, nombre: cqVal('via'+p+'-denom'), ang: CQ_ANG[cqR('via'+p+'-orient')], ancho: cqNum('via'+p+'-ancho-ruta'),
           sentido: cqR('via'+p+'-sentido'), s1: cqVal('via'+p+'-s1')};
 }
+function cqFm(n){ return (Math.round(n*100)/100).toFixed(2).replace('.',','); }
 // Medidas típicas para dibujar cada vehículo (m): largo, ancho, distancia entre ejes, voladizo delantero
 function cqDims(t, i){
   const tipo = cqR(vehPfx(t,i)+'-tipo');
@@ -2720,11 +2911,147 @@ function cqDims(t, i){
   return {L:4.4, W:1.75, wb:2.6, foh:0.9};
 }
 
-// Geometría del cruce: calzadas, esquinas y el PR
-function cqGeom(){
-  if (state.viaType !== 'cruce') return {aviso:'El croquis automático está disponible por ahora para cruces de dos calles.'};
+// ── Capa común: vehículos, PI, huellas, víctimas e indicios ──
+// M(a, b) convierte una medición (X·Y o distancia desde el PR · distancia al borde) en un punto del plano.
+function cqXs(){
+  const ids = ['cq-pi-x'];
+  state.vehs.forEach((t,i) => { const pf = vehPfx(t,i); ids.push(pf+'-cq-fx', pf+'-cq-tx'); });
+  for (let k = 1; k <= cqIndCount; k++) ids.push('cq-ind-'+k+'-x');
+  for (let k = 1; k <= cqHuCount; k++) ids.push('cq-hu-'+k+'-i-x', 'cq-hu-'+k+'-f-x');
+  for (let k = 1; k <= cqViCount; k++) ids.push('cq-vi-'+k+'-c-x', 'cq-vi-'+k+'-p-x');
+  return ids.map(cqCoord).filter(v => v !== null);
+}
+function cqLeer(M){
+  const r = {vehs:[], inds:[], hus:[], vics:[], pi:null, pts:[]};
+  if (!M) return r;
+  state.vehs.forEach((t,i) => {
+    const pf = vehPfx(t,i);
+    const fx = cqCoord(pf+'-cq-fx'), fy = cqCoord(pf+'-cq-fy'), tx = cqCoord(pf+'-cq-tx'), ty = cqCoord(pf+'-cq-ty');
+    if ([fx,fy,tx,ty].some(z => z===null)) return;
+    const F = M(fx, fy), T = M(tx, ty);
+    r.vehs.push({i, t, F, T, a:fx, b:fy}); r.pts.push(F, T);
+  });
+  const px = cqCoord('cq-pi-x'), py = cqCoord('cq-pi-y');
+  if (px!==null && py!==null) { r.pi = M(px, py); r.piAB = [px, py]; r.pts.push(r.pi); }
+  for (let k = 1; k <= cqHuCount; k++) {
+    const q = id => cqCoord('cq-hu-'+k+'-'+id);
+    const ia = q('i-x'), ib = q('i-y'), fa = q('f-x'), fb = q('f-y');
+    if ([ia,ib,fa,fb].some(z => z===null)) continue;
+    const n = Math.max(2, Math.ceil(Math.hypot(fa-ia, fb-ib)/0.5)), linea = [];
+    for (let j = 0; j <= n; j++) linea.push(M(ia + (fa-ia)*j/n, ib + (fb-ib)*j/n));
+    let largo = 0; for (let j = 1; j <= n; j++) largo += Math.hypot(linea[j][0]-linea[j-1][0], linea[j][1]-linea[j-1][1]);
+    const vi = cqVal('cq-hu-'+k+'-veh');
+    r.hus.push({k, linea, largo, ia, ib, fa, fb, veh: vi === '' ? '' : (isNaN(+vi) ? vi : 'V'+(+vi+1)), rueda: cqVal('cq-hu-'+k+'-rueda'), tipo: cqVal('cq-hu-'+k+'-tipo') || 'Frenado'});
+    r.pts.push(linea[0], linea[n]);
+  }
+  for (let k = 1; k <= cqViCount; k++) {
+    const q = id => cqCoord('cq-vi-'+k+'-'+id);
+    const ca = q('c-x'), cb = q('c-y'), pa = q('p-x'), pb = q('p-y');
+    if ([ca,cb,pa,pb].some(z => z===null)) continue;
+    const c = M(ca, cb), p = M(pa, pb);
+    r.vics.push({k, c, p, ca, cb, pa, pb, nom: cqVal('cq-vi-'+k+'-nom'), pos: cqVal('cq-vi-'+k+'-pos')});
+    r.pts.push(c, p);
+  }
+  for (let k = 1; k <= cqIndCount; k++) {
+    const x = cqCoord('cq-ind-'+k+'-x'), y = cqCoord('cq-ind-'+k+'-y'), tipo = cqVal('cq-ind-'+k+'-tipo') || 'Otro indicio';
+    if (x===null || y===null) continue;
+    const p = M(x, y); r.inds.push({k, tipo, p, a:x, b:y, nota: cqVal('cq-ind-'+k+'-nota')}); r.pts.push(p);
+  }
+  return r;
+}
+function cqDibujar(r){
+  const K = cqK, P = p => p[0].toFixed(2)+','+(-p[1]).toFixed(2);
+  const add = (a,b) => [a[0]+b[0], a[1]+b[1]], mul = (a,k) => [a[0]*k, a[1]*k];
+  let g = '', t = '';
+  // etiquetas de puntos sin superponerse
+  const ocup = [];
+  const lugar = (p) => { const OFS = [[1,-1],[1,1],[-1,1],[-1,-1],[1.8,0],[-1.8,0],[0,1.6],[0,-1.6]]; for (const o of OFS) { const q = [p[0]+o[0]*1.05*K, p[1]+o[1]*1.05*K]; if (!ocup.some(z => Math.hypot(z[0]-q[0], z[1]-q[1]) < 1.6*K) && !(r.pi && Math.hypot(r.pi[0]-q[0], r.pi[1]-q[1]) < 1.1*K)) { ocup.push(q); return q; } } const q = [p[0]+1.05*K, p[1]-1.05*K]; ocup.push(q); return q; };
+  // huellas (debajo de los vehículos)
+  r.hus.forEach(h => {
+    const L = h.linea, a = L[0], b = L[L.length-1];
+    const arr = /Arrastre|Raspón|Surco/i.test(h.tipo);
+    g += `<polyline points="${L.map(P).join(' ')}" fill="none" stroke="#222" stroke-width="${arr?.18:.26}"${arr?` stroke-dasharray="${(.7).toFixed(2)} .35"`:''} stroke-linecap="round"/>`;
+    const tk = (p, q) => { let d = [q[0]-p[0], q[1]-p[1]]; const n = Math.hypot(d[0], d[1]) || 1; d = [-d[1]/n*.45*K, d[0]/n*.45*K]; return `<line x1="${(p[0]+d[0]).toFixed(2)}" y1="${(-(p[1]+d[1])).toFixed(2)}" x2="${(p[0]-d[0]).toFixed(2)}" y2="${(-(p[1]-d[1])).toFixed(2)}" stroke="#222" stroke-width=".14"/>`; };
+    g += tk(a, L[1]) + tk(b, L[L.length-2]);
+    h.cod = 'H'+h.k;
+    t += cqTxt(lugar(a), h.cod, 1*K, '#222', 0, 'bold');
+  });
+  // vehículos en posición final
+  r.vehs.forEach(({i, t:tp, F, T}) => {
+    const D = cqDims(tp, i), col = CQ_COL[i % CQ_COL.length];
+    let dir = [F[0]-T[0], F[1]-T[1]]; const wb = Math.hypot(dir[0], dir[1]) || 1; dir = [dir[0]/wb, dir[1]/wb];
+    const der = [dir[1], -dir[0]];
+    const lado = cqVal(vehPfx(tp,i)+'-cq-lado');
+    const off = (D.moto || D.peaton) ? 0 : (D.W/2 - 0.15) * (lado === 'Derecho' ? -1 : 1);
+    const front = add(add(F, mul(der, off)), mul(dir, D.foh));
+    const back = add(front, mul(dir, -Math.max(D.L, wb + D.foh + 0.3)));
+    const hw = D.W/2;
+    const q = [add(front, mul(der, hw)), add(front, mul(der, -hw)), add(back, mul(der, -hw)), add(back, mul(der, hw))];
+    const cen = mul(add(front, back), .5);
+    g += `<polygon points="${q.map(P).join(' ')}" fill="${col}" fill-opacity=".28" stroke="${col}" stroke-width=".2"/>`;
+    if (!D.moto && !D.peaton) { const p1 = add(add(front, mul(dir, -D.L*0.3)), mul(der, hw)), p2 = add(add(front, mul(dir, -D.L*0.3)), mul(der, -hw)); g += `<line x1="${p1[0].toFixed(2)}" y1="${(-p1[1]).toFixed(2)}" x2="${p2[0].toFixed(2)}" y2="${(-p2[1]).toFixed(2)}" stroke="${col}" stroke-width=".15"/>`; }
+    g += `<polygon points="${P(add(front, mul(der, hw*0.5)))} ${P(add(front, mul(dir, Math.min(0.7, D.L*0.2))))} ${P(add(front, mul(der, -hw*0.5)))}" fill="${col}"/>`;
+    [F, T].forEach(w => { g += `<circle cx="${w[0].toFixed(2)}" cy="${(-w[1]).toFixed(2)}" r=".18" fill="#fff" stroke="${col}" stroke-width=".1"/>`; });
+    const ang = Math.atan2(dir[1], dir[0]) * 180 / Math.PI;
+    const big = K > 1.3;
+    t += cqTxt(big ? lugar(cen) : cen, 'V'+(i+1), (D.moto||D.peaton ? .9 : 1.2)*K, col, big ? 0 : -ang, 'bold');
+  });
+  // víctimas: cuerpo de los pies a la cabeza
+  r.vics.forEach(v => {
+    g += `<line x1="${v.p[0].toFixed(2)}" y1="${(-v.p[1]).toFixed(2)}" x2="${v.c[0].toFixed(2)}" y2="${(-v.c[1]).toFixed(2)}" stroke="#B00020" stroke-width=".45" stroke-linecap="round"/><circle cx="${v.c[0].toFixed(2)}" cy="${(-v.c[1]).toFixed(2)}" r=".28" fill="#B00020"/>`;
+    v.cod = 'VC'+(r.vics.length > 1 ? v.k : '');
+    t += cqTxt(lugar(v.c), v.cod, 1*K, '#B00020', 0, 'bold');
+  });
+  // punto de impacto
+  if (r.pi) { const pi = r.pi; g += `<g transform="translate(${pi[0].toFixed(2)} ${(-pi[1]).toFixed(2)})"><circle r="${(.9*Math.min(K,1.6)).toFixed(2)}" fill="none" stroke="#D00" stroke-width=".2"/><path d="M-.6 -.6 L.6 .6 M-.6 .6 L.6 -.6" stroke="#D00" stroke-width=".2"/></g>`; const q = add(pi, [1.7*K, 1.3*K]); ocup.push(q); t += cqTxt(q, 'PI', 1.05*K, '#D00', 0, 'bold'); }
+  // indicios
+  const usos = {}, letraDe = tipo => (CQ_IND.find(x => x[0] === tipo) || ['','O'])[1];
+  r.inds.forEach(d => {
+    const letra = letraDe(d.tipo);
+    usos[letra] = (usos[letra] || 0) + 1;
+    d.cod = letra + (r.inds.filter(x => letraDe(x.tipo) === letra).length > 1 ? usos[letra] : '');
+    g += `<circle cx="${d.p[0].toFixed(2)}" cy="${(-d.p[1]).toFixed(2)}" r="${(.3*Math.min(K,1.5)).toFixed(2)}" fill="#333"/>`;
+    t += cqTxt(lugar(d.p), d.cod, 1*K, '#333', 0, 'bold');
+  });
+  return {g, t};
+}
+function cqRefsComunes(r, tramo){
+  const refs = [];
+  const ab = (a, b) => tramo ? `a ${cqFm(a)} m del PR y ${cqFm(b)} m del borde` : `X ${cqFm(a)} · Y ${cqFm(b)}`;
+  r.vehs.forEach(({i, t}) => refs.push(`<b style="color:${CQ_COL[i % CQ_COL.length]}">${vehEtiqueta(i)}</b>: posición final (centros de rueda medidos${['moto','bici'].includes(t)?'':' del lado '+(cqVal(vehPfx(t,i)+'-cq-lado')||'izquierdo').toLowerCase()}).`));
+  if (r.pi) refs.push(`<b style="color:#D00">PI</b>: punto de impacto (${ab(r.piAB[0], r.piAB[1])}).`);
+  r.hus.forEach(h => refs.push(`<b>${h.cod}</b>: huella de ${esc(h.tipo.toLowerCase())}${h.veh?' — '+esc(h.veh):''}${h.rueda?', '+esc(h.rueda.toLowerCase()):''}. Largo ≈ ${cqFm(h.largo)} m${tramo?` (de ${cqFm(h.ia)} a ${cqFm(h.fa)} m del PR)`:''}.`));
+  r.vics.forEach(v => { const hacia = cqRumbo(v.c[0]-v.p[0], v.c[1]-v.p[1]); const opu = cqRumbo(v.p[0]-v.c[0], v.p[1]-v.c[1]); refs.push(`<b style="color:#B00020">${v.cod}</b>: ${esc(v.nom||'víctima')} en posición final${v.pos?', '+esc(v.pos.toLowerCase()):''}; cabeza hacia el ${hacia} y pies hacia el ${opu}.`); });
+  r.inds.forEach(d => refs.push(`<b>${d.cod}</b>: ${esc(d.tipo)}${d.nota?' — '+esc(d.nota):''}.`));
+  return refs;
+}
+function cqNorteEscala(x0, y0, x1, y1, K){
+  // x0,y0,x1,y1 en coordenadas del SVG (y hacia abajo)
+  const nx = x1 - 3.2*K, ny = y0 + 4.4*K;
+  const norte = `<g transform="translate(${nx.toFixed(2)},${ny.toFixed(2)}) scale(${K.toFixed(2)})"><circle r="2.2" fill="#fff" stroke="#333" stroke-width=".12"/><polygon points="0,-2 0.8,0.9 0,0.3 -0.8,0.9" fill="#333"/><text y="-2.6" font-size="1.4" text-anchor="middle" font-weight="bold" fill="#333">N</text></g>`;
+  const span = Math.max(x1-x0, y1-y0);
+  const L = [5,10,20,25,50,100].find(v => v >= span/9) || 100;
+  const ex = x0 + 2*K, ey = y1 - 2*K;
+  const escala = `<g><line x1="${ex.toFixed(2)}" y1="${ey.toFixed(2)}" x2="${(ex+L).toFixed(2)}" y2="${ey.toFixed(2)}" stroke="#333" stroke-width="${(.2*K).toFixed(2)}"/><line x1="${ex.toFixed(2)}" y1="${(ey-.5*K).toFixed(2)}" x2="${ex.toFixed(2)}" y2="${(ey+.5*K).toFixed(2)}" stroke="#333" stroke-width="${(.15*K).toFixed(2)}"/><line x1="${(ex+L).toFixed(2)}" y1="${(ey-.5*K).toFixed(2)}" x2="${(ex+L).toFixed(2)}" y2="${(ey+.5*K).toFixed(2)}" stroke="#333" stroke-width="${(.15*K).toFixed(2)}"/><text x="${(ex+L/2).toFixed(2)}" y="${(ey-.8*K).toFixed(2)}" font-size="${K.toFixed(2)}" text-anchor="middle" fill="#333">${L} m</text></g>`;
+  return norte + escala;
+}
+
+// ── Punto de entrada: elige el motor según la configuración ──
+function croquisSVG(){
+  const k = cqConf(), d = cqConfDef(k);
+  if (!d) return {svg:'', aviso:'Para intersecciones múltiples (3 o más vías) el croquis automático todavía no está disponible. Elegí en "Configuración del lugar" la forma más parecida.'};
+  if (!d.ok) return {svg:'', aviso:`La configuración "${d.lbl}" todavía no se dibuja. Mientras tanto, elegí la más parecida.`};
+  const c = d.motor === 'tramo' ? croquisTramo(k) : croquisInt(k);
+  c.conf = d;
+  return c;
+}
+
+// ══ MOTOR 1: INTERSECCIONES ══
+// Geometría del cruce: calzadas, esquinas y el PR. Según la configuración: en T (un solo lado),
+// desfasado (el ramal opuesto al PR corrido a lo largo de la vía principal) o rotonda (anillo e isleta).
+function cqGeom(conf){
   const A = cqVia(''), B = cqVia('2');
-  if (A.ang === undefined || B.ang === undefined) return {aviso:'Para dibujar el croquis falta la orientación de las dos vías (hoja Vía → Dimensiones y geometría).'};
+  if (A.ang === undefined || B.ang === undefined) return {aviso:'Para dibujar el croquis falta la orientación de las dos vías (hoja Vía → Características geométricas → Orientación geográfica).'};
   const faltan = [];
   const h1 = (A.ancho || (faltan.push('ancho de calzada de '+(A.nombre||'la vía principal')), 8)) / 2;
   const h2 = (B.ancho || (faltan.push('ancho de calzada de '+(B.nombre||'la vía secundaria')), 8)) / 2;
@@ -2732,192 +3059,383 @@ function cqGeom(){
   const u1 = [Math.cos(rad(A.ang)), Math.sin(rad(A.ang))], n1 = [-u1[1], u1[0]];
   const u2 = [Math.cos(rad(B.ang)), Math.sin(rad(B.ang))], n2 = [-u2[1], u2[0]];
   const det = n1[0]*n2[1]-n1[1]*n2[0];
+  if (Math.abs(det) < 0.1) return {aviso:'Las dos vías tienen la misma orientación: para un cruce tienen que cortarse. Revisá la orientación geográfica de cada vía.'};
   const inter = (c1, c2) => [(c1*n2[1]-n1[1]*c2)/det, (n1[0]*c2-c1*n2[0])/det];
   const dot = (a,b) => a[0]*b[0]+a[1]*b[1];
-  const esquinas = [[1,1],[1,-1],[-1,1],[-1,-1]].map(([s1, s2]) => {
+  const base = [[1,1],[1,-1],[-1,1],[-1,-1]].map(([s1, s2]) => {
     const d1 = [u1[0]*(Math.sign(s2*dot(n2,u1))||1), u1[1]*(Math.sign(s2*dot(n2,u1))||1)];
     const d2 = [u2[0]*(Math.sign(s1*dot(n1,u2))||1), u2[1]*(Math.sign(s1*dot(n1,u2))||1)];
-    return {s1, s2, d1, d2, nombre: cqRumbo(d1[0]+d2[0], d1[1]+d2[1]), C: inter(s1*h1, s2*h2)};
+    return {s1, s2, d1, d2, nombre: cqRumbo(d1[0]+d2[0], d1[1]+d2[1])};
   });
-  return {A, B, h1, h2, u1, u2, n1, n2, inter, dot, esquinas, faltan};
+  let lados = [1,-1], rot = null, desf = null, tLado = null;
+  const shift = {'1':0, '-1':0};
+  if (conf === 't') {
+    const dv = CQ_DIR[(cqVal('cq-t-lado')||'').toLowerCase()];
+    const sb = dv ? (Math.sign(dot(n1, dv)) || 1) : 1;
+    if (!dv) faltan.push('lado hacia el que sale la vía secundaria (se dibujó hacia el '+cqRumbo(n1[0], n1[1])+')');
+    lados = [sb]; tLado = sb;
+  }
+  if (conf === 'desf1' || conf === 'desf2') {
+    const m = cqNum('cq-desf');
+    if (!m) faltan.push('corrimiento entre los ramales (se dibujó con '+Math.max(2*h2, 6)+' m)');
+    const prE = base.find(e => e.nombre === (cqVal('cq-pr')||'').toLowerCase());
+    const sBase = prE ? prE.s1 : 1;
+    const dv = CQ_DIR[(cqVal('cq-desf-dir')||'').toLowerCase()];
+    const sg = dv ? (Math.sign(dot(u1, dv)) || 1) : (conf === 'desf1' ? 1 : -1);
+    desf = {m: m || Math.max(2*h2, 6), sg, sBase};
+    shift[String(-sBase)] = sg * desf.m;
+  }
+  if (conf === 'rot') {
+    const Ri = cqNum('cq-rot-ri') || (faltan.push('radio de la isleta central (dibujado con 8 m)'), 8);
+    const an = cqNum('cq-rot-anillo') || (faltan.push('ancho del anillo (dibujado con 8 m)'), 8);
+    rot = {Ri, an, Ro: Math.max(Ri + an, Math.max(h1, h2) + 2)};
+  }
+  const esquinas = base.filter(e => lados.includes(e.s1)).map(e => Object.assign({}, e, {C: inter(e.s1*h1, e.s2*h2 + (shift[String(e.s1)]||0)*dot(n2,u1))}));
+  return {A, B, h1, h2, u1, u2, n1, n2, inter, dot, esquinas, faltan, lados, shift, rot, desf, tLado};
 }
 // Punto medido desde el PR: X a lo largo de la vía principal, Y a lo largo de la vía secundaria (positivo hacia el cruce)
 function cqPunto(G, pr, X, Y){ return [pr.C[0] - pr.d1[0]*X - pr.d2[0]*Y, pr.C[1] - pr.d1[1]*X - pr.d2[1]*Y]; }
 
-function croquisSVG(){
-  const G = cqGeom(); if (G.aviso) return {svg:'', aviso:G.aviso};
-  const {A, B, h1, h2, u1, u2, n1, n2, inter, dot, faltan} = G;
+function croquisInt(conf){
+  cqK = 1;
+  if (nVias() < 2) return {svg:'', aviso:'Esta configuración necesita dos vías cargadas: en la pantalla de inicio elegí "Cruce a nivel" (vía principal y vía secundaria).'};
+  const G = cqGeom(conf); if (G.aviso) return {svg:'', aviso:G.aviso};
+  const {A, B, h1, h2, u1, u2, n1, n2, inter, dot, faltan, lados, shift, rot} = G;
   const add = (a,b) => [a[0]+b[0], a[1]+b[1]], mul = (a,k) => [a[0]*k, a[1]*k];
   const prNom = (cqVal('cq-pr')||'').toLowerCase();
-  const pr = G.esquinas.find(e => e.nombre === prNom) || null;
-  // puntos medidos (para ajustar el tamaño del dibujo)
-  const pts = [], vehs = [], inds = [];
-  let pi = null;
-  if (pr) {
-    state.vehs.forEach((t,i) => {
-      const pf = vehPfx(t,i);
-      const fx = cqCoord(pf+'-cq-fx'), fy = cqCoord(pf+'-cq-fy'), tx = cqCoord(pf+'-cq-tx'), ty = cqCoord(pf+'-cq-ty');
-      if ([fx,fy,tx,ty].some(z => z===null)) return;
-      const F = cqPunto(G, pr, fx, fy), T = cqPunto(G, pr, tx, ty);
-      vehs.push({i, t, F, T}); pts.push(F, T);
+  const pr = prNom === 'centro' ? {nombre:'centro', C:[0,0], d1:[-u1[0], -u1[1]], d2:[-u2[0], -u2[1]], centro:true}
+                                : (G.esquinas.find(e => e.nombre === prNom) || null);
+  const r = cqLeer(pr ? (x, y) => cqPunto(G, pr, x, y) : null);
+  let R = Math.max(h1, h2) + 22;
+  if (rot) R = Math.max(R, rot.Ro + 20);
+  if (G.desf) R = Math.max(R, G.desf.m + h2 + 22);
+  r.pts.forEach(p => { R = Math.max(R, Math.abs(p[0]) + 6, Math.abs(p[1]) + 6); });
+  R = Math.min(R, 90);
+  const P = p => p[0].toFixed(2)+','+(-p[1]).toFixed(2);
+  let veredas = '', cordones = '', lineas = '', textos = '', rampas = '', isla = '', flechas = '';
+  const vereDef = [];
+  const far = 3*R;
+  if (rot) {
+    // Rotonda: cada esquina limita con el borde exterior del anillo
+    const {Ri, Ro} = rot;
+    G.esquinas.forEach(({s1, s2, d1, d2}) => {
+      const A1 = add(mul(n1, s1*h1), mul(d1, Math.sqrt(Math.max(0, Ro*Ro - h1*h1))));
+      const A2 = add(mul(n2, s2*h2), mul(d2, Math.sqrt(Math.max(0, Ro*Ro - h2*h2))));
+      const a1 = Math.atan2(A1[1], A1[0]); let da = Math.atan2(A2[1], A2[0]) - a1;
+      while (da > Math.PI) da -= 2*Math.PI; while (da < -Math.PI) da += 2*Math.PI;
+      const arco = []; for (let j = 1; j < 16; j++) { const a = a1 + da*j/16; arco.push([Ro*Math.cos(a), Ro*Math.sin(a)]); }
+      const f1 = add(A1, mul(d1, far)), f2 = add(A2, mul(d2, far)), fc = add(f2, mul(d1, far));
+      const borde = [f1, A1, ...arco, A2, f2];
+      veredas += `<path d="M${borde.map(P).join(' L')} L${P(fc)} Z" fill="#ECEAE4"/>`;
+      cordones += `<path d="M${borde.map(P).join(' L')}" fill="none" stroke="#111" stroke-width=".22"/>`;
     });
-    const px = cqCoord('cq-pi-x'), py = cqCoord('cq-pi-y');
-    if (px!==null && py!==null) { pi = cqPunto(G, pr, px, py); pts.push(pi); }
-    for (let k = 1; k <= cqIndCount; k++) {
-      const x = cqCoord('cq-ind-'+k+'-x'), y = cqCoord('cq-ind-'+k+'-y'), tipo = cqVal('cq-ind-'+k+'-tipo') || 'Otro indicio';
-      if (x===null || y===null) continue;
-      const p = cqPunto(G, pr, x, y); inds.push({k, tipo, p, nota: cqVal('cq-ind-'+k+'-nota')}); pts.push(p);
+    isla += `<circle cx="0" cy="0" r="${Ri.toFixed(2)}" fill="#DCE8D0" stroke="#111" stroke-width=".22"/>`;
+    textos += cqTxt([0, 0.9], 'isleta', .9, '#3B6D11') + cqTxt([0, -0.6], 'R '+Ri+' m', .9, '#3B6D11');
+    textos += cqTxt([0, -(Ri + rot.an/2)], 'anillo '+rot.an+' m', .85, '#666');
+    // circulación antihoraria
+    const rm = (Ri + Ro)/2;
+    [45, 135, 225, 315].forEach(gr => { const a = gr*Math.PI/180; flechas += cqFlecha([rm*Math.cos(a), rm*Math.sin(a)], [-Math.sin(a), Math.cos(a)]); });
+  } else {
+    G.esquinas.forEach(({s1, s2, d1, d2, nombre: esq, C}) => {
+      const w1 = cqNum('via-vereda-'+esq) || cqNum('via-vereda-'+cqRumbo(n1[0]*s1, n1[1]*s1));
+      const w2 = cqNum('via2-vereda-'+esq) || cqNum('via2-vereda-'+cqRumbo(n2[0]*s2, n2[1]*s2));
+      if (!w1 || !w2) vereDef.push(esq);
+      const W1 = w1 || 3, W2 = w2 || 3;
+      const off2 = (shift[String(s1)]||0)*dot(n2,u1);
+      const Bq = inter(s1*(h1+W1), s2*(h2+W2) + off2);
+      const och = cqNum('via-ochava-'+esq) || cqNum('via2-ochava-'+esq);
+      const cosT = Math.max(-0.99, Math.min(0.99, dot(d1,d2)));
+      const ladoOch = och ? och / Math.sqrt(2*(1-cosT)) : 0;
+      const radio = cqNum('via-radio-'+esq);
+      const rc = radio ? Math.min(radio, Math.min(W1, W2) + 6) : Math.min(2.5, Math.min(W1, W2));
+      const far1 = add(C, mul(d1, far)), far2 = add(C, mul(d2, far));
+      const bf1 = add(Bq, mul(d1, far)), bf2 = add(Bq, mul(d2, far));
+      const k = rc * Math.tan(Math.acos(cosT)/2) / Math.tan(Math.PI/4);
+      const c1 = add(C, mul(d1, k)), c2 = add(C, mul(d2, k));
+      const b1 = add(Bq, mul(d1, ladoOch)), b2 = add(Bq, mul(d2, ladoOch));
+      veredas += `<path d="M${P(far1)} L${P(c1)} Q${P(C)} ${P(c2)} L${P(far2)} L${P(bf2)} L${P(b2)} L${P(b1)} L${P(bf1)} Z" fill="#ECEAE4"/>`;
+      cordones += `<path d="M${P(far1)} L${P(c1)} Q${P(C)} ${P(c2)} L${P(far2)}" fill="none" stroke="#111" stroke-width=".22"/>`;
+      lineas += `<path d="M${P(bf1)} L${P(b1)} L${P(b2)} L${P(bf2)}" fill="none" stroke="#555" stroke-width=".14"/>`;
+      const m1 = add(add(C, mul(d1, Math.max(ladoOch, k)+5)), mul(n1, s1*W1/2));
+      const m2 = add(add(C, mul(d2, Math.max(ladoOch, k)+5)), mul(n2, s2*W2/2));
+      textos += cqTxt(m1, (w1?W1:'≈'+W1)+' m', 1, '#666') + cqTxt(m2, (w2?W2:'≈'+W2)+' m', 1, '#666');
+      if (och) { const mo = add(mul(add(b1,b2), .5), mul([d1[0]+d2[0], d1[1]+d2[1]], 1.3)); textos += cqTxt(mo, 'ochava '+och+' m', .9, '#993C1D'); }
+      if (radio) { const mr = add(C, mul([d1[0]+d2[0], d1[1]+d2[1]], -0.2 + rc*0.55)); textos += cqTxt(add(mr, mul([d1[0]+d2[0], d1[1]+d2[1]], 1.6)), 'R '+radio+' m', .8, '#555'); }
+      const chk = document.getElementById('via-rampa-'+esq);
+      if (chk && chk.checked) {
+        const pr0 = add(C, mul([d1[0]+d2[0], d1[1]+d2[1]], rc*0.35 + 0.9));
+        rampas += `<g transform="translate(${P(pr0).replace(',',' ')})"><rect x="-.8" y="-.8" width="1.6" height="1.6" rx=".2" fill="#2B5BA8"/><circle cx=".05" cy="-.45" r=".17" fill="#fff"/><path d="M-.1 -.25 L-.1 .2 L.35 .2 L.5 .55 M-.1 .02 L.3 .02" stroke="#fff" stroke-width=".13" fill="none"/><path d="M-.15 -.02 A.42 .42 0 1 0 .32 .42" stroke="#fff" stroke-width=".12" fill="none"/></g>`;
+      }
+    });
+    // En T: del lado opuesto la vía principal sigue con cordón y vereda continuos
+    if (lados.length === 1) {
+      const so = -lados[0], rumboO = cqRumbo(n1[0]*so, n1[1]*so);
+      const wv = cqNum('via-vereda-'+rumboO);
+      if (!wv) vereDef.push(rumboO);
+      const W = wv || 3;
+      const c0 = mul(n1, so*h1), b0 = mul(n1, so*(h1+W));
+      const p1 = add(c0, mul(u1, far)), p2 = add(c0, mul(u1, -far)), q1 = add(b0, mul(u1, far)), q2 = add(b0, mul(u1, -far));
+      veredas += `<path d="M${P(p1)} L${P(p2)} L${P(q2)} L${P(q1)} Z" fill="#ECEAE4"/>`;
+      cordones += `<path d="M${P(p1)} L${P(p2)}" fill="none" stroke="#111" stroke-width=".22"/>`;
+      lineas += `<path d="M${P(q1)} L${P(q2)}" fill="none" stroke="#555" stroke-width=".14"/>`;
+      textos += cqTxt(add(mul(n1, so*(h1+W/2)), mul(u1, h2 + 6)), (wv?W:'≈'+W)+' m', 1, '#666');
     }
   }
-  let R = Math.max(h1, h2) + 22;
-  pts.forEach(p => { R = Math.max(R, Math.abs(p[0]) + 6, Math.abs(p[1]) + 6); });
-  R = Math.min(R, 80);
-  const P = p => p[0].toFixed(2)+','+(-p[1]).toFixed(2);
-  let veredas = '', cordones = '', lineas = '', textos = '', rampas = '';
-  const vereDef = [];
-  G.esquinas.forEach(({s1, s2, d1, d2, nombre: esq, C}) => {
-    const w1 = cqNum('via-vereda-'+esq) || cqNum('via-vereda-'+cqRumbo(n1[0]*s1, n1[1]*s1));
-    const w2 = cqNum('via2-vereda-'+esq) || cqNum('via2-vereda-'+cqRumbo(n2[0]*s2, n2[1]*s2));
-    if (!w1 || !w2) vereDef.push(esq);
-    const W1 = w1 || 3, W2 = w2 || 3;
-    const Bq = inter(s1*(h1+W1), s2*(h2+W2));
-    const och = cqNum('via-ochava-'+esq) || cqNum('via2-ochava-'+esq);
-    const cosT = Math.max(-0.99, Math.min(0.99, dot(d1,d2)));
-    const ladoOch = och ? och / Math.sqrt(2*(1-cosT)) : 0;
-    const radio = cqNum('via-radio-'+esq);
-    const rc = radio ? Math.min(radio, Math.min(W1, W2) + 6) : Math.min(2.5, Math.min(W1, W2));
-    const far = 3*R;
-    const far1 = add(C, mul(d1, far)), far2 = add(C, mul(d2, far));
-    const bf1 = add(Bq, mul(d1, far)), bf2 = add(Bq, mul(d2, far));
-    // cordón redondeado: arco tangente a los dos cordones (aprox. con curva cuadrática equivalente)
-    const k = rc * Math.tan(Math.acos(cosT)/2) / Math.tan(Math.PI/4);  // tramo tangente
-    const c1 = add(C, mul(d1, k)), c2 = add(C, mul(d2, k));
-    const b1 = add(Bq, mul(d1, ladoOch)), b2 = add(Bq, mul(d2, ladoOch));
-    veredas += `<path d="M${P(far1)} L${P(c1)} Q${P(C)} ${P(c2)} L${P(far2)} L${P(bf2)} L${P(b2)} L${P(b1)} L${P(bf1)} Z" fill="#ECEAE4"/>`;
-    cordones += `<path d="M${P(far1)} L${P(c1)} Q${P(C)} ${P(c2)} L${P(far2)}" fill="none" stroke="#111" stroke-width=".22"/>`;
-    lineas += `<path d="M${P(bf1)} L${P(b1)} L${P(b2)} L${P(bf2)}" fill="none" stroke="#555" stroke-width=".14"/>`;
-    const m1 = add(add(C, mul(d1, Math.max(ladoOch, k)+5)), mul(n1, s1*W1/2));
-    const m2 = add(add(C, mul(d2, Math.max(ladoOch, k)+5)), mul(n2, s2*W2/2));
-    textos += cqTxt(m1, (w1?W1:'≈'+W1)+' m', 1, '#666') + cqTxt(m2, (w2?W2:'≈'+W2)+' m', 1, '#666');
-    if (och) { const mo = add(mul(add(b1,b2), .5), mul([d1[0]+d2[0], d1[1]+d2[1]], 1.3)); textos += cqTxt(mo, 'ochava '+och+' m', .9, '#993C1D'); }
-    if (radio) { const mr = add(C, mul([d1[0]+d2[0], d1[1]+d2[1]], -0.2 + rc*0.55)); textos += cqTxt(add(mr, mul([d1[0]+d2[0], d1[1]+d2[1]], 1.6)), 'R '+radio+' m', .8, '#555'); }
-    const chk = document.getElementById('via-rampa-'+esq);
-    if (chk && chk.checked) {
-      const pr0 = add(C, mul([d1[0]+d2[0], d1[1]+d2[1]], rc*0.35 + 0.9));
-      rampas += `<g transform="translate(${P(pr0).replace(',',' ')})"><rect x="-.8" y="-.8" width="1.6" height="1.6" rx=".2" fill="#2B5BA8"/><circle cx=".05" cy="-.45" r=".17" fill="#fff"/><path d="M-.1 -.25 L-.1 .2 L.35 .2 L.5 .55 M-.1 .02 L.3 .02" stroke="#fff" stroke-width=".13" fill="none"/><path d="M-.15 -.02 A.42 .42 0 1 0 .32 .42" stroke="#fff" stroke-width=".12" fill="none"/></g>`;
-    }
-  });
-  // nombres, ancho de calzada y sentidos
-  let flechas = '';
-  [[A,u1,n1,h1,h2],[B,u2,n2,h2,h1]].forEach(([via,u,n,hh,ho]) => {
+  // nombres, ancho de calzada y sentidos (la vía secundaria solo donde tiene ramal)
+  [[A,u1,n1,h1,h2,false],[B,u2,n2,h2,h1,true]].forEach(([via,u,n,hh,ho,sec]) => {
+    const ladoDe = br => Math.sign(dot(n1, mul(u, br))) || 1;
+    const ramas = [1,-1].filter(br => !sec || lados.includes(ladoDe(br)));
+    const desp = br => sec ? mul(u1, shift[String(ladoDe(br))]||0) : [0,0];
+    const lejos = rot ? Math.max(ho, rot.Ro) + 3 : ho;
     let ang = via.ang; if (ang > 90) ang -= 180;
-    [1,-1].forEach(sg => { if (via.nombre) textos += cqTxt(mul(u, sg*(ho + 7)), esc(via.nombre.toUpperCase()), 1.5, '#222', -ang, 'bold'); });
-    textos += cqTxt(add(mul(u, R - 4.5), mul(n, hh - 1.1)), 'calzada '+(via.ancho ? via.ancho : '≈'+(hh*2))+' m', 0.95, '#666', -ang);
+    ramas.forEach(sg => { if (via.nombre) textos += cqTxt(add(mul(u, sg*(lejos + 7)), desp(sg)), esc(via.nombre.toUpperCase()), 1.5, '#222', -ang, 'bold'); });
+    if (ramas.length) textos += cqTxt(add(add(mul(u, ramas[0]*(R - 4.5)), mul(n, hh - 1.1)), desp(ramas[0])), 'calzada '+(via.ancho ? via.ancho : '≈'+(hh*2))+' m', 0.95, '#666', -ang);
     const dest = cqDestino(via.s1), sent = [];
     if (dest) { const dv = CQ_DIR[dest]; sent.push(Math.sign(dot(dv,u)) || 1); }
     if (/Doble|dos carriles/i.test(via.sentido)) { if (!sent.length) sent.push(1); sent.push(-sent[0]); }
     sent.forEach(sd => {
       const lado = mul(n, -sd*(sent.length > 1 ? hh/2 : 0));
-      [1,-1].forEach(br => { flechas += cqFlecha(add(lado, mul(u, br*(ho + 18))), mul(u, sd)); });
+      ramas.forEach(br => { flechas += cqFlecha(add(add(lado, mul(u, br*(lejos + (rot ? 9 : 18)))), desp(br)), mul(u, sd)); });
     });
   });
-  // PR y ejes de medición (prolongaciones de los cordones)
-  let prSvg = '', medidas = '';
-  if (pr) {
+  // PR y ejes de medición
+  let prSvg = '';
+  if (pr && pr.centro) {
+    [[u1,1],[u2,1]].forEach(([u]) => { const a = mul(u, 5), b = mul(u, -5); prSvg += `<line x1="${a[0].toFixed(2)}" y1="${(-a[1]).toFixed(2)}" x2="${b[0].toFixed(2)}" y2="${(-b[1]).toFixed(2)}" stroke="#1A9E3A" stroke-width=".16" stroke-dasharray=".6 .4"/>`; });
+    prSvg += `<circle cx="0" cy="0" r=".45" fill="#1A9E3A"/>` + cqTxt(add(mul(u1, 1.6), mul(u2, 1.6)), 'PR', 1.2, '#1A9E3A', 0, 'bold');
+  } else if (pr) {
     const e1 = add(pr.C, mul(pr.d1, -(2*h2 + 4))), e2 = add(pr.C, mul(pr.d2, -(2*h1 + 4)));
     prSvg += `<line x1="${pr.C[0].toFixed(2)}" y1="${(-pr.C[1]).toFixed(2)}" x2="${e1[0].toFixed(2)}" y2="${(-e1[1]).toFixed(2)}" stroke="#1A9E3A" stroke-width=".16" stroke-dasharray=".6 .4"/><line x1="${pr.C[0].toFixed(2)}" y1="${(-pr.C[1]).toFixed(2)}" x2="${e2[0].toFixed(2)}" y2="${(-e2[1]).toFixed(2)}" stroke="#1A9E3A" stroke-width=".16" stroke-dasharray=".6 .4"/>`;
     prSvg += `<circle cx="${pr.C[0].toFixed(2)}" cy="${(-pr.C[1]).toFixed(2)}" r=".45" fill="#1A9E3A"/>` + cqTxt(add(pr.C, mul([pr.d1[0]+pr.d2[0], pr.d1[1]+pr.d2[1]], -1.4)), 'PR', 1.2, '#1A9E3A', 0, 'bold');
   }
-  // vehículos en posición final
-  let autos = '';
-  vehs.forEach(({i, t, F, T}) => {
-    const D = cqDims(t, i), col = CQ_COL[i % CQ_COL.length];
-    let dir = [F[0]-T[0], F[1]-T[1]]; const wb = Math.hypot(dir[0], dir[1]) || 1; dir = [dir[0]/wb, dir[1]/wb];
-    const der = [dir[1], -dir[0]];
-    const mid = mul(add(F, T), .5);
-    const lado = cqVal(vehPfx(t,i)+'-cq-lado');
-    const off = (D.moto || D.peaton) ? 0 : (D.W/2 - 0.15) * (lado === 'Derecho' ? -1 : 1);
-    const front = add(add(F, mul(der, off)), mul(dir, D.foh));
-    const back = add(front, mul(dir, -Math.max(D.L, wb + D.foh + 0.3)));
-    const hw = D.W/2;
-    const q = [add(front, mul(der, hw)), add(front, mul(der, -hw)), add(back, mul(der, -hw)), add(back, mul(der, hw))];
-    const cen = mul(add(front, back), .5);
-    autos += `<polygon points="${q.map(P).join(' ')}" fill="${col}" fill-opacity=".28" stroke="${col}" stroke-width=".2"/>`;
-    if (!D.moto && !D.peaton) { const p1 = add(add(front, mul(dir, -D.L*0.3)), mul(der, hw)), p2 = add(add(front, mul(dir, -D.L*0.3)), mul(der, -hw)); autos += `<line x1="${p1[0].toFixed(2)}" y1="${(-p1[1]).toFixed(2)}" x2="${p2[0].toFixed(2)}" y2="${(-p2[1]).toFixed(2)}" stroke="${col}" stroke-width=".15"/>`; }
-    const tip = add(front, mul(dir, .01));
-    autos += `<polygon points="${P(add(front, mul(der, hw*0.5)))} ${P(add(front, mul(dir, Math.min(0.7, D.L*0.2))))} ${P(add(front, mul(der, -hw*0.5)))}" fill="${col}"/>`;
-    [F, T].forEach(w => { autos += `<circle cx="${w[0].toFixed(2)}" cy="${(-w[1]).toFixed(2)}" r=".18" fill="#fff" stroke="${col}" stroke-width=".1"/>`; });
-    let ang = Math.atan2(dir[1], dir[0]) * 180 / Math.PI;
-    textos += cqTxt(cen, 'V'+(i+1), D.moto||D.peaton ? .9 : 1.2, col, -ang, 'bold');
-  });
-  // etiquetas de puntos sin superponerse
-  const ocup = [];
-  const lugar = (p) => { const OFS = [[1,-1],[1,1],[-1,1],[-1,-1],[1.8,0],[-1.8,0],[0,1.6],[0,-1.6]]; for (const o of OFS) { const q = [p[0]+o[0]*1.05, p[1]+o[1]*1.05]; if (!ocup.some(z => Math.hypot(z[0]-q[0], z[1]-q[1]) < 1.6) && !(pi && Math.hypot(pi[0]-q[0], pi[1]-q[1]) < 1.1)) { ocup.push(q); return q; } } const q = [p[0]+1.05, p[1]-1.05]; ocup.push(q); return q; };
-  // punto de impacto
-  if (pi) autos += `<g transform="translate(${pi[0].toFixed(2)} ${(-pi[1]).toFixed(2)})"><circle r=".9" fill="none" stroke="#D00" stroke-width=".2"/><path d="M-.6 -.6 L.6 .6 M-.6 .6 L.6 -.6" stroke="#D00" stroke-width=".2"/></g>` + cqTxt((ocup.push(add(pi,[1.7,1.3])), add(pi, [1.7, 1.3])), 'PI', 1.05, '#D00', 0, 'bold');
-  // indicios (las huellas se unen de inicio a fin)
-  const usos = {};
-  let huIni = null;
-  inds.forEach(d => {
-    const letra = (CQ_IND.find(x => x[0] === d.tipo) || ['','O'])[1];
-    if (d.tipo === 'Huella — inicio') huIni = d.p;
-    else if (d.tipo === 'Huella — fin' && huIni) { autos += `<line x1="${huIni[0].toFixed(2)}" y1="${(-huIni[1]).toFixed(2)}" x2="${d.p[0].toFixed(2)}" y2="${(-d.p[1]).toFixed(2)}" stroke="#333" stroke-width=".28" stroke-dasharray="1 .35"/>`; huIni = null; }
-    usos[letra] = (usos[letra] || 0) + 1;
-    d.cod = letra + (usos[letra] > 1 || inds.filter(x => (CQ_IND.find(y => y[0] === x.tipo) || ['','O'])[1] === letra).length > 1 ? usos[letra] : '');
-    autos += `<circle cx="${d.p[0].toFixed(2)}" cy="${(-d.p[1]).toFixed(2)}" r=".3" fill="#333"/>`;
-    textos += cqTxt(lugar(d.p), d.cod, 1, '#333', 0, 'bold');
-  });
-  // rosa y escala
-  const Rn = R - 4;
-  const norte = `<g transform="translate(${Rn.toFixed(2)},${(-Rn).toFixed(2)})"><circle r="2.2" fill="#fff" stroke="#333" stroke-width=".12"/><polygon points="0,-2 0.8,0.9 0,0.3 -0.8,0.9" fill="#333"/><text y="-2.6" font-size="1.4" text-anchor="middle" font-weight="bold" fill="#333">N</text></g>`;
-  const ex = -R+2, ey = R-2;
-  const escala = `<g><line x1="${ex}" y1="${ey}" x2="${ex+5}" y2="${ey}" stroke="#333" stroke-width=".2"/><line x1="${ex}" y1="${ey-.5}" x2="${ex}" y2="${ey+.5}" stroke="#333" stroke-width=".15"/><line x1="${ex+5}" y1="${ey-.5}" x2="${ex+5}" y2="${ey+.5}" stroke="#333" stroke-width=".15"/><text x="${ex+2.5}" y="${ey-.8}" font-size="1" text-anchor="middle" fill="#333">5 m</text></g>`;
+  const capa = cqDibujar(r);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-R} ${-R} ${2*R} ${2*R}" style="width:100%;max-width:640px;height:auto;display:block;margin:0 auto;background:#fff;font-family:Arial,sans-serif">
 <defs><clipPath id="cq-clip"><rect x="${-R}" y="${-R}" width="${2*R}" height="${2*R}"/></clipPath></defs>
-<g clip-path="url(#cq-clip)"><rect x="${-R}" y="${-R}" width="${2*R}" height="${2*R}" fill="#F7F7F5"/>${veredas}${lineas}${cordones}${flechas}${rampas}${prSvg}${autos}</g>${textos}${norte}${escala}
+<g clip-path="url(#cq-clip)"><rect x="${-R}" y="${-R}" width="${2*R}" height="${2*R}" fill="#F7F7F5"/>${veredas}${lineas}${cordones}${isla}${flechas}${rampas}${prSvg}${capa.g}</g>${textos}${capa.t}${cqNorteEscala(-R, -R, R, R, 1)}
 <rect x="${-R}" y="${-R}" width="${2*R}" height="${2*R}" fill="none" stroke="#999" stroke-width=".15"/></svg>`;
   if (vereDef.length) faltan.push('ancho de vereda en '+[...new Set(vereDef)].join(', ')+' (dibujado con 3 m)');
   // referencias
   const refs = [];
-  if (pr) refs.push(`<b style="color:#1A9E3A">PR</b>: esquina ${pr.nombre}, en el cruce de las prolongaciones de los cordones. X a lo largo de ${esc(A.nombre||'la vía principal')}, Y a lo largo de ${esc(B.nombre||'la vía secundaria')}.`);
-  vehs.forEach(({i, t}) => refs.push(`<b style="color:${CQ_COL[i % CQ_COL.length]}">${vehEtiqueta(i)}</b>: posición final (centros de rueda medidos${['moto','bici'].includes(t)?'':' del lado '+(cqVal(vehPfx(t,i)+'-cq-lado')||'izquierdo').toLowerCase()}).`));
-  if (pi) refs.push(`<b style="color:#D00">PI</b>: punto de impacto.`);
-  inds.forEach(d => refs.push(`<b>${d.cod}</b>: ${esc(d.tipo)}${d.nota?' — '+esc(d.nota):''}.`));
-  if (!pr && (state.vehs.some((t,i)=>cqVal(vehPfx(t,i)+'-cq-fx')) || cqVal('cq-pi-x'))) faltan.push('la esquina del PR: sin ella no se pueden ubicar los vehículos ni los indicios');
-  return {svg, faltan, refs, pr, vehs, inds, pi};
+  if (pr && pr.centro) refs.push(`<b style="color:#1A9E3A">PR</b>: ${rot?'centro de la isleta de la rotonda':'centro de la intersección (cruce de los ejes de ambas vías)'}. X a lo largo de ${esc(A.nombre||'la vía principal')}, positivo hacia el ${cqRumbo(u1[0],u1[1])}; Y a lo largo de ${esc(B.nombre||'la vía secundaria')}, positivo hacia el ${cqRumbo(u2[0],u2[1])}.`);
+  else if (pr) refs.push(`<b style="color:#1A9E3A">PR</b>: esquina ${pr.nombre}, en el cruce de las prolongaciones de los cordones. X a lo largo de ${esc(A.nombre||'la vía principal')}, Y a lo largo de ${esc(B.nombre||'la vía secundaria')}.`);
+  if (G.desf) refs.push(`Ramales desfasados: el ramal del lado opuesto al PR está corrido ${cqFm(G.desf.m)} m hacia el ${cqRumbo(u1[0]*G.desf.sg, u1[1]*G.desf.sg)}.`);
+  refs.push(...cqRefsComunes(r, false));
+  if (!pr && (r.pts.length || state.vehs.some((t,i)=>cqVal(vehPfx(t,i)+'-cq-fx')) || cqVal('cq-pi-x'))) faltan.push('el PR: sin él no se pueden ubicar los vehículos ni los indicios');
+  return Object.assign({svg, faltan, refs, pr}, r, {motor:'int'});
 }
+
+// ══ MOTOR 2: TRAMOS Y CURVAS ══
+// El trazado se arma con tramos rectos y arcos de radio constante a partir del PR.
+function cqSegmentos(conf, R, ini, defl, giro){
+  const a = defl*Math.PI/180, segs = [{L: ini}];
+  if (conf === 'curva1' || conf === 'curva2' || conf === 'c90' || conf === 'c120') segs.push({R, a: giro*a});
+  else if (conf === 'contra') segs.push({R, a: giro*a}, {L: Math.max(10, R*0.3)}, {R, a: -giro*a});
+  else if (conf === 'sin1' || conf === 'sin2') { const g = conf === 'sin1' ? giro : -giro; segs.push({R, a: g*a/2}, {R, a: -g*a}, {R, a: g*a}, {R, a: -g*a/2}); }
+  segs.push({L: 1e5});
+  return segs;
+}
+function cqTrazado(segs, smin, smax, ds){
+  const out = [];
+  for (let s = smin; s < 0; s += ds) out.push({s, x:s, y:0, h:0});
+  let x = 0, y = 0, h = 0, s = 0; out.push({s, x, y, h});
+  for (const g of segs) {
+    const len = g.R ? Math.abs(g.a)*g.R : g.L, k = g.R ? Math.sign(g.a)/g.R : 0;
+    let rem = len;
+    while (rem > 1e-9 && s < smax) {
+      const st = Math.min(ds, rem), hm = h + k*st/2;
+      x += Math.cos(hm)*st; y += Math.sin(hm)*st; h += k*st; s += st; rem -= st;
+      out.push({s, x, y, h});
+    }
+    if (s >= smax) break;
+  }
+  return out;
+}
+function croquisTramo(conf){
+  const def = cqConfDef(conf), via = cqVia(''), faltan = [];
+  const W = via.ancho || (faltan.push('ancho de calzada (dibujado con 7 m)'), 7);
+  const nC = Math.max(1, Math.min(6, Math.round(cqNum('via-carr') || 2)));
+  const orient = cqR('via-orient');
+  let th = (CQ_RUMBOS.find(x => x[0] === (cqVal('cq-rumbo')||'').toLowerCase()) || [])[1];
+  if (th === undefined) th = CQ_ANG[orient];
+  if (th === undefined) { th = 90; faltan.push('hacia dónde crecen las distancias desde el PR (se dibujó hacia el norte)'); }
+  const refIzq = cqVal('cq-ref-borde') !== 'Derecho';
+  const curva = conf !== 'recta';
+  const iniV = cqCoord('cq-ini'), ini = iniV !== null ? iniV : 20;
+  const defl = cqNum('cq-defl') || def.defl || 0;
+  const giro = cqVal('cq-giro') === 'Derecha' ? -1 : 1;
+  // banquinas: A es la del lado oeste/norte/noroeste/noreste según la orientación de la vía (como en la hoja Vía)
+  const ct = Math.cos(th*Math.PI/180), st = Math.sin(th*Math.PI/180);
+  const rotG = (x, y) => [x*ct - y*st, x*st + y*ct];
+  const izq0 = rotG(0, 1);
+  const cardA = {NS:'oeste', EO:'norte', 'NE-SO':'noroeste', 'NO-SE':'noreste'}[orient];
+  const aIzq = cardA ? (izq0[0]*CQ_DIR[cardA][0] + izq0[1]*CQ_DIR[cardA][1]) >= 0 : true;
+  const inex = (document.getElementById('via-banq-inex')||{}).checked;
+  let bA = cqNum('via-ancho-banq-a'), bB = cqNum('via-ancho-banq-b');
+  if (!inex && state.contexto === 'ruta' && (!bA || !bB)) faltan.push('ancho de banquinas (dibujadas con 2,5 m)');
+  if (!inex && state.contexto === 'ruta') { bA = bA || 2.5; bB = bB || 2.5; }
+  bA = inex ? 0 : (bA || 0); bB = inex ? 0 : (bB || 0);
+  const bL = aIzq ? bA : bB, bR = aIzq ? bB : bA;
+  const sub = cqNum('via-subbanq') || 0;
+  let Rr = cqNum('cq-radio') || def.R || 100;
+  if (curva && !cqNum('cq-radio')) faltan.push('radio de la curva (dibujado con '+Rr+' m)');
+  Rr = Math.max(Rr, W + Math.max(bL, bR) + sub + 4);
+  const segs = cqSegmentos(conf, Rr, ini, defl, giro);
+  const largoCurva = segs.reduce((acc, g) => acc + (g.R ? Math.abs(g.a)*g.R : (g.L < 1e5 ? g.L : 0)), 0);
+  const xs = cqXs();
+  const smin = Math.min(-10, Math.min(0, ...xs) - 8);
+  const smax = Math.max(40, Math.max(0, ...xs) + 12, curva ? largoCurva + 25 : 0);
+  const span = smax - smin;
+  const K = cqK = Math.max(1, Math.min(3, span/70));
+  const ds = span > 400 ? 1 : 0.5;
+  const tr = cqTrazado(segs, smin, smax + 5*K, ds);
+  const at = s => {
+    let lo = 0, hi = tr.length - 1;
+    if (s <= tr[0].s) return tr[0]; if (s >= tr[hi].s) return tr[hi];
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (tr[m].s <= s) lo = m; else hi = m; }
+    const a = tr[lo], b = tr[hi], f = (s - a.s) / ((b.s - a.s) || 1);
+    return {x: a.x + (b.x-a.x)*f, y: a.y + (b.y-a.y)*f, h: a.h + (b.h-a.h)*f};
+  };
+  // G(s, d): punto a s metros del PR (a lo largo del borde de referencia) y d metros hacia el interior de la calzada
+  const eIn = refIzq ? -1 : 1;
+  const Gp = (s, d) => { const q = at(s); return rotG(q.x - eIn*Math.sin(q.h)*d, q.y + eIn*Math.cos(q.h)*d); };
+  const tang = s => { const q = at(s); return rotG(Math.cos(q.h), Math.sin(q.h)); };
+  const angDe = s => { const v = tang(s); return Math.atan2(v[1], v[0])*180/Math.PI; };
+  const dL = refIzq ? 0 : W, dR = refIzq ? W : 0, sgL = refIzq ? -1 : 1;   // sgL: hacia la izquierda, en unidades de d
+  const oL = dL + sgL*bL, oR = dR - sgL*bR, oL2 = oL + sgL*sub, oR2 = oR - sgL*sub;
+  const P = p => p[0].toFixed(2)+','+(-p[1]).toFixed(2);
+  const caja = [];
+  const linea = (d, s0 = smin, s1 = smax) => { const pts = []; const n = Math.max(2, Math.ceil((s1 - s0)/1)); for (let j = 0; j <= n; j++) { const p = Gp(s0 + (s1-s0)*j/n, d); pts.push(p); } return pts; };
+  const tira = (d1, d2, fill) => { const a = linea(d1), b = linea(d2).reverse(); caja.push(...a, ...b); return `<polygon points="${a.concat(b).map(P).join(' ')}" fill="${fill}"/>`; };
+  const traza = (d, attrs, s0, s1) => `<polyline points="${linea(d, s0, s1).map(P).join(' ')}" fill="none" ${attrs}/>`;
+  let fondo = '', marcas = '', textos = '', flechas = '';
+  if (sub) fondo += tira(oL, oL2, '#EEEADD') + tira(oR, oR2, '#EEEADD');
+  if (bL) fondo += tira(dL, oL, '#E3DCC8');
+  if (bR) fondo += tira(dR, oR, '#E3DCC8');
+  fondo += tira(0, W, '#FBFBF9');
+  if (sub) marcas += traza(oL2, 'stroke="#999" stroke-width=".12" stroke-dasharray="1 .6"') + traza(oR2, 'stroke="#999" stroke-width=".12" stroke-dasharray="1 .6"');
+  if (bL) marcas += traza(oL, 'stroke="#777" stroke-width=".14"');
+  if (bR) marcas += traza(oR, 'stroke="#777" stroke-width=".14"');
+  marcas += traza(0, 'stroke="#111" stroke-width=".26"') + traza(W, 'stroke="#111" stroke-width=".26"');
+  // carriles y línea central
+  const doble = !/Sentido único/i.test(via.sentido || '');
+  const lc = cqVal('cq-lc') || 'Discontinua';
+  const dCarr = j => dL - sgL*W*j/nC;
+  for (let j = 1; j < nC; j++) {
+    const central = doble && nC % 2 === 0 && j === nC/2;
+    if (central && lc === 'Doble continua') marcas += traza(dCarr(j) - .12, 'stroke="#333" stroke-width=".12"') + traza(dCarr(j) + .12, 'stroke="#333" stroke-width=".12"');
+    else if (central && lc === 'Continua') marcas += traza(dCarr(j), 'stroke="#333" stroke-width=".15"');
+    else if (central && lc === 'Sin demarcación') {}
+    else marcas += traza(dCarr(j), `stroke="#333" stroke-width="${central?.15:.12}" stroke-dasharray="3 ${central?4.5:6}"`);
+  }
+  // flechas de sentido (se circula por la derecha: los carriles de la derecha van hacia donde crecen las distancias)
+  [0.18, 0.82].forEach(f => {
+    const s = smin + span*f;
+    for (let j = 0; j < nC; j++) {
+      const sd = !doble ? 1 : (j < nC/2 ? -1 : 1);
+      const v = tang(s), c = Gp(s, dL - sgL*W*(j + .5)/nC);
+      flechas += cqFlecha(c, [v[0]*sd, v[1]*sd]);
+    }
+  });
+  // rótulos: nombre de la vía, banquinas, destinos y radio
+  const izqN = (() => { const a = Gp(0, dL), b = Gp(0, dR); return cqRumbo(a[0]-b[0], a[1]-b[1]); })();
+  const derN = (() => { const a = Gp(0, dR), b = Gp(0, dL); return cqRumbo(a[0]-b[0], a[1]-b[1]); })();
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  [0.36, 0.64].forEach(f => {
+    const s = smin + span*f;
+    if (via.nombre) textos += cqTxt(Gp(s, dL - sgL*W*(nC > 1 ? 0.5/nC : .25)), esc(via.nombre.toUpperCase()), Math.min(1.1, W/nC*0.32)*K, '#444', -angDe(s), 'bold');
+    const sb = s + 8*K, nomL = (() => { const a = Gp(sb, dL), b = Gp(sb, dR); return cqRumbo(a[0]-b[0], a[1]-b[1]); })(), nomR = (() => { const a = Gp(sb, dR), b = Gp(sb, dL); return cqRumbo(a[0]-b[0], a[1]-b[1]); })();
+    if (bL >= 1) textos += cqTxt(Gp(sb, dL + sgL*bL/2), 'BANQUINA '+nomL.toUpperCase(), Math.min(.9, bL*.32)*K, '#7A6A45', -angDe(sb));
+    if (bR >= 1) textos += cqTxt(Gp(sb, dR - sgL*bR/2), 'BANQUINA '+nomR.toUpperCase(), Math.min(.9, bR*.32)*K, '#7A6A45', -angDe(sb));
+  });
+  const destF = cqVal('cq-dest-f'), destB = cqVal('cq-dest-b');
+  const pF = Gp(smax + 2.2*K, W/2), pB = Gp(smin - 2.2*K, W/2);
+  if (destF) { textos += cqTxt(pF, esc(destF.toUpperCase()), 1.5*K, '#222', 0, 'bold'); caja.push(pF); }
+  if (destB) { textos += cqTxt(pB, esc(destB.toUpperCase()), 1.5*K, '#222', 0, 'bold'); caja.push(pB); }
+  if (curva) { const sm = ini + (segs[1] && segs[1].R ? Math.abs(segs[1].a)*segs[1].R/2 : 0); const pr = Gp(sm, dR - sgL*(bR + sub + 2*K)); textos += cqTxt(pr, 'R '+(cqNum('cq-radio') ? '' : '≈ ')+Math.round(Rr)+' m', .95*K, '#555', -angDe(sm)); caja.push(pr); }
+  // PR
+  const bRef = refIzq ? bL : bR;
+  const pPR = Gp(0, 0);
+  let prSvg = `<polyline points="${[Gp(0, oL2), Gp(0, oR2)].map(P).join(' ')}" fill="none" stroke="#1A9E3A" stroke-width="${(.16*K).toFixed(2)}" stroke-dasharray="${(.6*K).toFixed(2)} ${(.4*K).toFixed(2)}"/><circle cx="${pPR[0].toFixed(2)}" cy="${(-pPR[1]).toFixed(2)}" r="${(.45*K).toFixed(2)}" fill="#1A9E3A"/>`;
+  const km = cqVal('via-pkm');
+  const pLbl = Gp(-2.4*K, -(bRef + sub) - 2.4*K);
+  textos += cqTxt(pLbl, 'PR'+(km ? ' · Km '+esc(km) : ''), 1.1*K, '#1A9E3A', 0, 'bold');
+  caja.push(pLbl, Gp(-2.4*K, -(bRef + sub) - 7*K));
+  // mediciones
+  const r = cqLeer(Gp);
+  // cotas longitudinales desde el PR, del lado del borde de referencia
+  let cotas = '';
+  if (cqVal('cq-cotas') !== 'No') {
+    const items = [];
+    if (r.pi) items.push({s: r.piAB[0], d: r.piAB[1], lbl: 'PI', col: '#D00'});
+    r.hus.forEach(h => { items.push({s: h.ia, d: h.ib, lbl: 'H'+h.k+' inicio', col:'#222'}); items.push({s: h.fa, d: h.fb, lbl: 'H'+h.k+' fin', col:'#222'}); });
+    r.vics.forEach(v => items.push({s: v.ca, d: v.cb, lbl: 'VC'+(r.vics.length > 1 ? v.k : ''), col: '#B00020'}));
+    r.vehs.forEach(v => items.push({s: v.a, d: v.b, lbl: 'V'+(v.i+1), col: CQ_COL[v.i % CQ_COL.length]}));
+    items.filter(it => Math.abs(it.s) > 0.05).sort((a, b) => Math.abs(a.s) - Math.abs(b.s)).slice(0, 14).forEach((it, j) => {
+      const dc = -(bRef + sub) - (2.2 + j*1.5)*K;
+      const pts = linea(dc, Math.min(0, it.s), Math.max(0, it.s)); caja.push(...pts);
+      cotas += `<polyline points="${pts.map(P).join(' ')}" fill="none" stroke="${it.col}" stroke-width="${(.1*K).toFixed(2)}"/>`;
+      [0, it.s].forEach(sv => { const a = Gp(sv, dc - .45*K), b = Gp(sv, dc + .45*K); cotas += `<line x1="${a[0].toFixed(2)}" y1="${(-a[1]).toFixed(2)}" x2="${b[0].toFixed(2)}" y2="${(-b[1]).toFixed(2)}" stroke="${it.col}" stroke-width="${(.12*K).toFixed(2)}"/>`; });
+      const ld = Gp(it.s, dc), lp = Gp(it.s, it.d);
+      cotas += `<line x1="${ld[0].toFixed(2)}" y1="${(-ld[1]).toFixed(2)}" x2="${lp[0].toFixed(2)}" y2="${(-lp[1]).toFixed(2)}" stroke="#999" stroke-width="${(.07*K).toFixed(2)}" stroke-dasharray="${(.4*K).toFixed(2)} ${(.3*K).toFixed(2)}"/>`;
+      textos += cqTxt(Gp(it.s/2, dc - .55*K), `${it.lbl} ${cqFm(Math.abs(it.s))} m`, .8*K, it.col, -angDe(it.s/2), 'bold');
+    });
+  }
+  const capa = cqDibujar(r);
+  caja.push(...r.pts);
+  // encuadre: ajustado a lo dibujado
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  caja.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, -p[1]); y1 = Math.max(y1, -p[1]); });
+  const pad = 4*K; x0 -= pad; y0 -= pad + 3*K; x1 += pad + 4*K; y1 += pad + 2*K;
+  // en tramos largos y angostos se da un ancho mínimo para que entren la rosa y la escala
+  const wMin = (y1 - y0) * 0.42, hMin = (x1 - x0) * 0.42;
+  if (x1 - x0 < wMin) { const e = (wMin - (x1 - x0))/2; x0 -= e; x1 += e; }
+  if (y1 - y0 < hMin) { const e = (hMin - (y1 - y0))/2; y0 -= e; y1 += e; }
+  const vw = x1 - x0, vh = y1 - y0;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0.toFixed(2)} ${y0.toFixed(2)} ${vw.toFixed(2)} ${vh.toFixed(2)}" style="width:100%;max-width:640px;max-height:900px;height:auto;display:block;margin:0 auto;background:#fff;font-family:Arial,sans-serif">
+<rect x="${x0.toFixed(2)}" y="${y0.toFixed(2)}" width="${vw.toFixed(2)}" height="${vh.toFixed(2)}" fill="#F3F4EE"/>${fondo}${marcas}${flechas}${prSvg}${cotas}${capa.g}${textos}${capa.t}${cqNorteEscala(x0, y0, x1, y1, K)}
+<rect x="${x0.toFixed(2)}" y="${y0.toFixed(2)}" width="${vw.toFixed(2)}" height="${vh.toFixed(2)}" fill="none" stroke="#999" stroke-width="${(.15*K).toFixed(2)}"/></svg>`;
+  const haciaN = cqRumbo(tang(0)[0], tang(0)[1]);
+  const refN = refIzq ? izqN : derN;
+  const refs = [`<b style="color:#1A9E3A">PR</b>: ${km ? 'Km '+esc(km)+(via.nombre?' de '+esc(via.nombre):'')+', ' : ''}sobre el borde ${refN} de la calzada. Distancias longitudinales medidas desde el PR hacia el ${haciaN}${curva?' (en la curva, a lo largo del borde)':''}; transversales, desde el borde ${refN} (positivas hacia la calzada, negativas hacia la banquina).`];
+  if (curva) refs.push(`Trazado: ${def.lbl.toLowerCase()}${defl?' de '+defl+'°':''}, radio ${cqNum('cq-radio') ? '' : '≈ '}${Math.round(Rr)} m, que comienza a ${cqFm(ini)} m del PR y gira hacia la ${giro > 0 ? 'izquierda' : 'derecha'}.`);
+  refs.push(...cqRefsComunes(r, true));
+  return Object.assign({svg, faltan, refs, pr: true}, r, {motor:'tramo'});
+}
+
 function cqTxt(p, t, size, color, rot, peso){
   if (rot) { rot = ((rot % 360) + 360) % 360; if (rot > 90 && rot < 270) rot -= 180; if (rot >= 270) rot -= 360; }
   const x = p[0].toFixed(2), y = (-p[1]).toFixed(2);
-  return `<text x="${x}" y="${y}" font-size="${size}" fill="${color}" text-anchor="middle" dominant-baseline="middle"${peso?' font-weight="'+peso+'"':''}${rot?` transform="rotate(${rot.toFixed(1)} ${x} ${y})"`:''} style="paint-order:stroke;stroke:#fff;stroke-width:.35">${t}</text>`;
+  return `<text x="${x}" y="${y}" font-size="${size}" fill="${color}" text-anchor="middle" dominant-baseline="middle"${peso?' font-weight="'+peso+'"':''}${rot?` transform="rotate(${rot.toFixed(1)} ${x} ${y})"`:''} style="paint-order:stroke;stroke:#fff;stroke-width:${(.35*cqK).toFixed(2)}">${t}</text>`;
 }
 function cqFlecha(c, d){
-  const L = 3.2, w = 0.75;
+  const L = 3.2*cqK, w = 0.75*cqK;
   const a = [c[0]-d[0]*L/2, c[1]-d[1]*L/2], b = [c[0]+d[0]*L/2, c[1]+d[1]*L/2];
-  const nx = -d[1], ny = d[0], base = [b[0]-d[0]*1.1, b[1]-d[1]*1.1];
+  const nx = -d[1], ny = d[0], base = [b[0]-d[0]*1.1*cqK, b[1]-d[1]*1.1*cqK];
   const p1 = [base[0]+nx*w, base[1]+ny*w], p2 = [base[0]-nx*w, base[1]-ny*w];
   const S = p => p[0].toFixed(2)+','+(-p[1]).toFixed(2);
-  return `<line x1="${a[0].toFixed(2)}" y1="${(-a[1]).toFixed(2)}" x2="${base[0].toFixed(2)}" y2="${(-base[1]).toFixed(2)}" stroke="#777" stroke-width=".38"/><polygon points="${S(b)} ${S(p1)} ${S(p2)}" fill="#777"/>`;
+  return `<line x1="${a[0].toFixed(2)}" y1="${(-a[1]).toFixed(2)}" x2="${base[0].toFixed(2)}" y2="${(-base[1]).toFixed(2)}" stroke="#777" stroke-width="${(.38*cqK).toFixed(2)}"/><polygon points="${S(b)} ${S(p1)} ${S(p2)}" fill="#777"/>`;
 }
 // Tabla de mediciones para el PDF
 function cqTablaMedidas(c){
-  const fil = [];
-  const f = (a,b) => (a===null||a===undefined?'—':a)+' · '+(b===null||b===undefined?'—':b);
+  const fil = [], tramo = c.motor === 'tramo';
+  const f = (a,b) => (a===null||a===undefined?'—':cqFm(a))+' · '+(b===null||b===undefined?'—':cqFm(b));
   state.vehs.forEach((t,i) => {
     const pf = vehPfx(t,i);
     if (!cqVal(pf+'-cq-fx') && !cqVal(pf+'-cq-tx')) return;
     fil.push(`<tr><td>${vehEtiqueta(i)}</td><td>Rueda delantera</td><td>${f(cqCoord(pf+'-cq-fx'), cqCoord(pf+'-cq-fy'))}</td></tr><tr><td></td><td>Rueda trasera</td><td>${f(cqCoord(pf+'-cq-tx'), cqCoord(pf+'-cq-ty'))}</td></tr>`);
   });
   if (cqVal('cq-pi-x')) fil.push(`<tr><td>PI</td><td>Punto de impacto</td><td>${f(cqCoord('cq-pi-x'), cqCoord('cq-pi-y'))}</td></tr>`);
-  (c.inds||[]).forEach(d => fil.push(`<tr><td>${d.cod}</td><td>${esc(d.tipo)}</td><td>${f(cqCoord('cq-ind-'+d.k+'-x'), cqCoord('cq-ind-'+d.k+'-y'))}</td></tr>`));
+  (c.hus||[]).forEach(h => fil.push(`<tr><td>${h.cod}</td><td>Huella de ${esc(h.tipo.toLowerCase())} — inicio${h.veh?' ('+esc(h.veh)+')':''}</td><td>${f(h.ia, h.ib)}</td></tr><tr><td></td><td>Huella — fin (largo ≈ ${cqFm(h.largo)} m)</td><td>${f(h.fa, h.fb)}</td></tr>`));
+  (c.vics||[]).forEach(v => fil.push(`<tr><td>${v.cod}</td><td>${esc(v.nom||'Víctima')} — cabeza</td><td>${f(v.ca, v.cb)}</td></tr><tr><td></td><td>${esc(v.nom||'Víctima')} — pies</td><td>${f(v.pa, v.pb)}</td></tr>`));
+  (c.inds||[]).forEach(d => fil.push(`<tr><td>${d.cod}</td><td>${esc(d.tipo)}</td><td>${f(d.a, d.b)}</td></tr>`));
   if (!fil.length) return '';
-  return `<table style="width:100%;border-collapse:collapse;font-size:9px;margin:6px 0" border="1" cellpadding="3"><tr style="background:#f0f0f0"><th style="text-align:left">Ref.</th><th style="text-align:left">Punto</th><th style="text-align:left">X · Y desde el PR (m)</th></tr>${fil.join('')}</table>`;
+  return `<table style="width:100%;border-collapse:collapse;font-size:9px;margin:6px 0" border="1" cellpadding="3"><tr style="background:#f0f0f0"><th style="text-align:left">Ref.</th><th style="text-align:left">Punto</th><th style="text-align:left">${tramo?'Desde el PR · al borde (m)':'X · Y desde el PR (m)'}</th></tr>${fil.join('')}</table>`;
 }
 function croquisPDF(){
   const c = croquisSVG();
   if (!c.svg) return '';
   const expte = cqVal('nro-expte');
-  return `<div style="page-break-before:always"></div><span class="p-sh p-sh-v">Croquis ilustrativo${expte?' — Expte. '+esc(expte):''}</span>
+  return `<div style="page-break-before:always"></div><span class="p-sh p-sh-v">Croquis ilustrativo — ${esc(c.conf.lbl)}${expte?' — Expte. '+esc(expte):''}</span>
 <div style="margin:8px 0">${c.svg}</div>
 ${c.refs.length?`<div style="font-size:9.5px;line-height:1.5;margin:4px 0"><b>Referencias</b><br>${c.refs.join('<br>')}</div>`:''}
 ${cqTablaMedidas(c)}
@@ -2931,40 +3449,106 @@ function verCroquis(){
   ov.innerHTML = `<div style="background:#fff;border-radius:10px;padding:12px;max-width:680px;width:100%"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="font-size:13px">🗺 Croquis ilustrativo</b><button type="button" class="btn-sec" onclick="document.getElementById('cq-ov').remove()">Cerrar</button></div>${c.svg || '<p style="font-size:12px;color:#666">'+(c.aviso||'')+'</p>'}${c.refs&&c.refs.length?'<div style="font-size:11px;line-height:1.5;margin-top:8px">'+c.refs.join('<br>')+'</div>':''}${c.faltan&&c.faltan.length?'<p style="font-size:11px;color:#993C1D;margin-top:6px">Falta: '+c.faltan.map(esc).join('; ')+'</p>':''}</div>`;
 }
 
-// ── Formulario de mediciones para el croquis ──
-let cqIndCount = 0;
-function cqReset(){ cqIndCount = 0; return ''; }
-function cqXY(id, lbl){ return `<div class="row2"><div class="field"><label>${lbl} — X (m)</label><input type="number" inputmode="decimal" step=".01" id="${id}-x"></div><div class="field"><label>${lbl} — Y (m)</label><input type="number" inputmode="decimal" step=".01" id="${id}-y"></div></div>`; }
+// ── Formulario de configuración y mediciones para el croquis ──
+let cqIndCount = 0, cqHuCount = 0, cqViCount = 0;
+function cqReset(){ cqIndCount = 0; cqHuCount = 0; cqViCount = 0; return ''; }
+function cqXY(id, lbl){ return `<div class="row2"><div class="field"><label>${lbl} — <span class="cq-lx">X</span> (m)</label><input type="number" inputmode="decimal" step=".01" id="${id}-x"></div><div class="field"><label>${lbl} — <span class="cq-ly">Y</span> (m)</label><input type="number" inputmode="decimal" step=".01" id="${id}-y"></div></div>`; }
+function cqRumboSel(id, ph){ return `<select id="${id}"><option value="">${ph||'Seleccioná...'}</option>${CQ_RUMBOS.map(r=>`<option value="${r[0]}">${r[0].charAt(0).toUpperCase()+r[0].slice(1)}</option>`).join('')}</select>`; }
 function cqIndRow(k){
   return `<div class="imp-card" id="cq-ind-${k}"><div class="imp-card-h"><span>Indicio ${k}</span></div>
-    <div class="row2"><div class="field"><label>Tipo</label><select id="cq-ind-${k}-tipo">${CQ_IND.map(x=>`<option value="${x[0]}">${x[0]}</option>`).join('')}</select></div>
-    <div class="field"><label>Nota</label><input type="text" id="cq-ind-${k}-nota" placeholder="Ej: efracción de 40 cm"></div></div>
+    <div class="row2"><div class="field"><label>Tipo</label><select id="cq-ind-${k}-tipo">${CQ_IND.filter(x=>!x[0].startsWith('Huella')).map(x=>`<option value="${x[0]}">${x[0]}</option>`).join('')}</select></div>
+    <div class="field"><label>Nota</label><input type="text" id="cq-ind-${k}-nota" placeholder="Ej: gorra de la víctima"></div></div>
     ${cqXY('cq-ind-'+k, 'Posición')}</div>`;
 }
-function agregarIndicioCq(){ cqIndCount++; const l = document.getElementById('cq-ind-list'); if (l) l.insertAdjacentHTML('beforeend', cqIndRow(cqIndCount)); }
-function quitarIndicioCq(){ if (cqIndCount < 1) return; const el = document.getElementById('cq-ind-'+cqIndCount); if (el) el.remove(); cqIndCount--; }
+function cqHuRow(k){
+  return `<div class="imp-card" id="cq-hu-${k}"><div class="imp-card-h"><span>Huella H${k}</span></div>
+    <div class="row3"><div class="field"><label>Vehículo</label><select id="cq-hu-${k}-veh"><option value="">Sin identificar</option>${state.vehs.map((t,i)=>`<option value="${i}">V${i+1} ${vehLabel(t)}</option>`).join('')}</select></div>
+    <div class="field"><label>Rueda</label><select id="cq-hu-${k}-rueda"><option value="">Sin determinar</option>${['Delantera izquierda','Delantera derecha','Trasera izquierda','Trasera derecha','Rueda delantera (moto/bici)','Rueda trasera (moto/bici)'].map(o=>`<option>${o}</option>`).join('')}</select></div>
+    <div class="field"><label>Tipo</label><select id="cq-hu-${k}-tipo">${['Frenado','Derrape','Arrastre / raspón','Surco','Rodadura'].map(o=>`<option>${o}</option>`).join('')}</select></div></div>
+    ${cqXY('cq-hu-'+k+'-i', 'Inicio')}${cqXY('cq-hu-'+k+'-f', 'Fin')}</div>`;
+}
+function cqViRow(k){
+  return `<div class="imp-card" id="cq-vi-${k}"><div class="imp-card-h"><span>Víctima ${k}</span></div>
+    <div class="row2"><div class="field"><label>Identificación</label><input type="text" id="cq-vi-${k}-nom" placeholder="Ej: ciclista (V2)"></div>
+    <div class="field"><label>Posición</label><select id="cq-vi-${k}-pos"><option value="">Seleccioná...</option>${['Decúbito dorsal','Decúbito ventral','Decúbito lateral derecho','Decúbito lateral izquierdo','Sentada / semisentada'].map(o=>`<option>${o}</option>`).join('')}</select></div></div>
+    ${cqXY('cq-vi-'+k+'-c', 'Cabeza')}${cqXY('cq-vi-'+k+'-p', 'Pies')}</div>`;
+}
+function cqAgregar(tipo){
+  const def = {ind:[()=>++cqIndCount, cqIndRow, 'cq-ind-list'], hu:[()=>++cqHuCount, cqHuRow, 'cq-hu-list'], vi:[()=>++cqViCount, cqViRow, 'cq-vi-list']}[tipo];
+  const k = def[0](), l = document.getElementById(def[2]); if (l) l.insertAdjacentHTML('beforeend', def[1](k));
+  cqAplicarConfig();
+}
+function cqQuitar(tipo){
+  const n = {ind:cqIndCount, hu:cqHuCount, vi:cqViCount}[tipo]; if (n < 1) return;
+  const el = document.getElementById('cq-'+tipo+'-'+n); if (el) el.remove();
+  if (tipo === 'ind') cqIndCount--; else if (tipo === 'hu') cqHuCount--; else cqViCount--;
+}
+function agregarIndicioCq(){ cqAgregar('ind'); }
+function quitarIndicioCq(){ cqQuitar('ind'); }
+function cqBotones(tipo, lbl){ return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><button type="button" class="btn-sec" onclick="cqAgregar('${tipo}')">+ ${lbl}</button><button type="button" class="btn-sec" style="border-color:#999;color:#666" onclick="cqQuitar('${tipo}')">− Quitar último</button></div>`; }
 function buildMedCroquis(){
-  if (state.viaType !== 'cruce') return '';
+  const fams = [...new Set(CQ_CONF.map(c => c.fam))];
+  const opts = fams.map(f => `<optgroup label="${f}">${CQ_CONF.filter(c=>c.fam===f).map(c=>`<option value="${c.k}"${c.ok?'':' disabled'}>${c.lbl}${c.ok?'':' (próximamente)'}</option>`).join('')}</optgroup>`).join('');
   return `${cqReset()}<div class="sec">
-  <div class="sec-head sh-col">📐 Mediciones para el croquis (X · Y desde el PR)</div>
+  <div class="sec-head sh-col">📐 Croquis ilustrativo — configuración y mediciones</div>
   <div class="sec-body">
-    <p style="font-size:11px;color:#888;margin-bottom:8px">El PR es el cruce de las prolongaciones de los cordones de la esquina elegida. <b>X</b> se mide a lo largo de la vía principal (Vía I) y <b>Y</b> a lo largo de la vía secundaria (Vía II), desde el PR hacia el cruce. Si un punto queda del otro lado del PR, cargalo en negativo.</p>
-    <div class="field"><label>Esquina del PR</label><select id="cq-pr"><option value="">Seleccioná...</option>${['Noreste','Noroeste','Sureste','Suroeste'].map(o=>`<option value="${o}">${o}</option>`).join('')}</select></div>
+    <div class="field"><label>Configuración del lugar</label><select id="cq-config" onchange="setConfig(this.value)"><option value="">Seleccioná...</option>${opts}</select></div>
+    <div id="cq-mini" class="cq-mini"></div>
+    <p id="cq-conf-aviso" style="font-size:11px;color:#993C1D;margin:4px 0"></p>
+
+    <div id="cq-int-wrap">
+      <p style="font-size:11px;color:#888;margin-bottom:8px">El PR puede ser una esquina (el cruce de las prolongaciones de los cordones) o el centro de la intersección. Desde una esquina, <b>X</b> se mide a lo largo de la vía principal (Vía I) y <b>Y</b> a lo largo de la vía secundaria (Vía II), hacia el cruce. Desde el centro, X es positivo hacia el norte (vía N-S), el este (vía E-O), el noreste o el noroeste según la orientación de la vía, y lo mismo Y con la Vía II. Si un punto queda del otro lado, cargalo en negativo.</p>
+      <div class="field"><label>PR</label><select id="cq-pr"><option value="">Seleccioná...</option>${['Noreste','Noroeste','Sureste','Suroeste'].map(o=>`<option value="${o}">Esquina ${o}</option>`).join('')}<option value="Centro">Centro de la intersección / de la isleta</option></select></div>
+      <div id="cq-t-wrap" class="field"><label>Lado hacia el que sale la vía secundaria</label>${cqRumboSel('cq-t-lado')}</div>
+      <div id="cq-desf-wrap" class="row2"><div class="field"><label>Corrimiento entre ramales (m)</label><input type="number" inputmode="decimal" step=".01" id="cq-desf"></div><div class="field"><label>El ramal opuesto al PR está corrido hacia el</label>${cqRumboSel('cq-desf-dir')}</div></div>
+      <div id="cq-rot-wrap" class="row2"><div class="field"><label>Radio de la isleta central (m)</label><input type="number" inputmode="decimal" step=".1" id="cq-rot-ri"></div><div class="field"><label>Ancho del anillo (m)</label><input type="number" inputmode="decimal" step=".1" id="cq-rot-anillo"></div></div>
+    </div>
+
+    <div id="cq-tramo-wrap">
+      <p style="font-size:11px;color:#888;margin-bottom:8px">El PR es el punto kilométrico (o un punto fijo) sobre el <b>borde de referencia</b> de la calzada. La <b>distancia desde el PR</b> se mide a lo largo de ese borde; la <b>distancia al borde</b>, en forma perpendicular: positiva hacia la calzada y negativa hacia la banquina. Si un punto queda antes del PR, cargá la distancia en negativo.</p>
+      <div class="row2">
+        <div class="field"><label>Las distancias desde el PR crecen hacia el</label>${cqRumboSel('cq-rumbo', 'Según la orientación de la vía')}</div>
+        <div class="field"><label>Borde de referencia (mirando hacia donde crecen)</label><select id="cq-ref-borde"><option value="Izquierdo">Izquierdo</option><option value="Derecho">Derecho</option></select></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Localidad hacia ese lado</label><input type="text" id="cq-dest-f" placeholder="Ej: Catriel"></div>
+        <div class="field"><label>Localidad hacia el lado opuesto</label><input type="text" id="cq-dest-b" placeholder="Ej: Sgto. Vidal"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Línea central</label><select id="cq-lc">${['Discontinua','Continua','Doble continua','Sin demarcación'].map(o=>`<option>${o}</option>`).join('')}</select></div>
+        <div class="field"><label>Cotas desde el PR en el croquis</label><select id="cq-cotas"><option>Sí</option><option>No</option></select></div>
+      </div>
+      <div id="cq-curva-wrap">
+        <div class="row2">
+          <div class="field"><label>Del PR al inicio de la curva (m)</label><input type="number" inputmode="decimal" step=".1" id="cq-ini" placeholder="20"></div>
+          <div class="field"><label>Radio de la curva (m)</label><input type="number" inputmode="decimal" step="1" id="cq-radio"></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label>Ángulo de deflexión (°)</label><input type="number" inputmode="decimal" step="1" id="cq-defl"></div>
+          <div class="field"><label>Primer giro, avanzando desde el PR</label><select id="cq-giro"><option>Izquierda</option><option>Derecha</option></select></div>
+        </div>
+      </div>
+      <p style="font-size:10px;color:#888;margin:2px 0 0">El ancho de calzada, los carriles, las banquinas y el Km del PR se toman de la hoja Vía.</p>
+    </div>
+
     <div class="divider"></div>
     <span class="mc-lbl" style="margin-top:0">Posición final — centro de las ruedas</span>
     ${state.vehs.map((t,i) => { const pf = vehPfx(t,i); const dosRuedas = t==='moto' || t==='bici';
       return `<div class="imp-card"><div class="imp-card-h"><span class="vlbl" data-i="${i}">${vehEtiqueta(i)}</span></div>
       ${dosRuedas ? '' : `<div class="field"><label>Lado medido</label><select id="${pf}-cq-lado"><option value="Izquierdo">Izquierdo</option><option value="Derecho">Derecho</option></select></div>`}
-      <div class="row2"><div class="field"><label>Rueda delantera — X (m)</label><input type="number" inputmode="decimal" step=".01" id="${pf}-cq-fx"></div><div class="field"><label>Rueda delantera — Y (m)</label><input type="number" inputmode="decimal" step=".01" id="${pf}-cq-fy"></div></div>
-      <div class="row2"><div class="field"><label>Rueda trasera — X (m)</label><input type="number" inputmode="decimal" step=".01" id="${pf}-cq-tx"></div><div class="field"><label>Rueda trasera — Y (m)</label><input type="number" inputmode="decimal" step=".01" id="${pf}-cq-ty"></div></div></div>`; }).join('')}
+      <div class="row2"><div class="field"><label>Rueda delantera — <span class="cq-lx">X</span> (m)</label><input type="number" inputmode="decimal" step=".01" id="${pf}-cq-fx"></div><div class="field"><label>Rueda delantera — <span class="cq-ly">Y</span> (m)</label><input type="number" inputmode="decimal" step=".01" id="${pf}-cq-fy"></div></div>
+      <div class="row2"><div class="field"><label>Rueda trasera — <span class="cq-lx">X</span> (m)</label><input type="number" inputmode="decimal" step=".01" id="${pf}-cq-tx"></div><div class="field"><label>Rueda trasera — <span class="cq-ly">Y</span> (m)</label><input type="number" inputmode="decimal" step=".01" id="${pf}-cq-ty"></div></div></div>`; }).join('')}
     <span class="mc-lbl">Punto de impacto</span>
     ${cqXY('cq-pi', 'Punto de impacto')}
-    <span class="mc-lbl">Indicios en la calzada (efracciones, huellas, restos)</span>
+    <span class="mc-lbl">Huellas (frenado, derrape, arrastre)</span>
+    <div id="cq-hu-list"></div>
+    ${cqBotones('hu', 'Agregar huella')}
+    <span class="mc-lbl">Víctimas en posición final</span>
+    <div id="cq-vi-list"></div>
+    ${cqBotones('vi', 'Agregar víctima')}
+    <span class="mc-lbl">Otros indicios (efracciones, restos, manchas, objetos)</span>
     <div id="cq-ind-list"></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button type="button" class="btn-sec" onclick="agregarIndicioCq()">+ Agregar indicio</button>
-      <button type="button" class="btn-sec" style="border-color:#999;color:#666" onclick="quitarIndicioCq()">− Quitar último</button>
-    </div>
+    ${cqBotones('ind', 'Agregar indicio')}
     <div class="divider" style="margin:12px 0"></div>
     <button type="button" class="btn-iniciar" onclick="verCroquis()">🗺 Ver croquis</button>
   </div>
@@ -3357,142 +3941,106 @@ function getCategoria3D(marca, tipoVeh) {
 const visor3DInstances = {};
 
 function init3DVisor(prefix, categoria) {
-  const containerId = prefix + '-3d-wrap';
-  const canvasId = prefix + '-3d-canvas';
-  const container = document.getElementById(containerId);
-  const canvas = document.getElementById(canvasId);
-  if (!container || !canvas || !window.THREE) return;
+  const canvas = document.getElementById(prefix + '-3d-canvas');
+  const cartel = document.getElementById(prefix + '-3d-cat');
+  if (!canvas) return;
+  const sinVisor = () => { if (cartel) cartel.textContent = '⚠ Modelo 3D no disponible (sin internet): usá la lista o las vistas 2D'; };
+  if (!window.THREE) { sinVisor(); return; }
+  if (visor3DInstances[prefix]) { visor3DInstances[prefix].dispose(); delete visor3DInstances[prefix]; }
 
-  if (visor3DInstances[prefix]) {
-    visor3DInstances[prefix].dispose();
-  }
+  const W = (canvas.parentElement && canvas.parentElement.clientWidth) || canvas.clientWidth || 300;
+  const H = 260;
+  const cam = CAM_3D[categoria] || CAM_3D.sedan;
 
-  const W = canvas.clientWidth || 300;
-  const H = 220;
-
-  // Scene
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x1a1a2e);
-  scene.fog = new THREE.Fog(0x1a1a2e, 8, 20);
-
-  // Camera
-  const camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 100);
-  camera.position.set(3.5, 2, 4);
-  camera.lookAt(0, 0.3, 0);
-
-  // Renderer
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); } catch (e) { sinVisor(); return; }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(W, H);
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-  // Lights
-  const ambient = new THREE.AmbientLight(0xffffff, 0.5);
-  scene.add(ambient);
-  const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
-  dirLight.position.set(5, 8, 5);
-  dirLight.castShadow = true;
-  scene.add(dirLight);
-  const fillLight = new THREE.DirectionalLight(0x6688cc, 0.4);
-  fillLight.position.set(-5, 2, -3);
-  scene.add(fillLight);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x1a1a2e);
+  const camera = new THREE.PerspectiveCamera(40, W / H, 0.1, 100);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.62));
+  const l1 = new THREE.DirectionalLight(0xffffff, 0.75); l1.position.set(5, 8, 5); scene.add(l1);
+  const l2 = new THREE.DirectionalLight(0xaabbee, 0.45); l2.position.set(-5, 3, -5); scene.add(l2);
+  const grid = new THREE.GridHelper(14, 28, 0x333355, 0x222244); grid.position.y = -0.5; scene.add(grid);
+  // Flecha en el piso: indica el frente del vehículo
+  const flechaF = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 3), new THREE.MeshBasicMaterial({color: 0xffc94d}));
+  flechaF.rotation.z = -Math.PI/2; flechaF.position.set(cam.frente + 0.45, -0.45, 0); scene.add(flechaF);
 
-  // Ground grid
-  const gridHelper = new THREE.GridHelper(10, 20, 0x333355, 0x222244);
-  gridHelper.position.y = -0.5;
-  scene.add(gridHelper);
-
-  // Build vehicle mesh by category
   const vehicleGroup = new THREE.Group();
   const zoneMeshes = [];
-  buildVehicle3D(scene, vehicleGroup, zoneMeshes, categoria);
+  buildVehicle3D(vehicleGroup, zoneMeshes, categoria);
   scene.add(vehicleGroup);
 
-  // Raycaster for touch/click
   const raycaster = new THREE.Raycaster();
   const mouse = new THREE.Vector2();
   const damagedZones = new Set();
+  let sucio = true;
+
+  function pintar(lbl) {
+    const roto = damagedZones.has(lbl);
+    zoneMeshes.forEach(m => { if (m.userData.lbl === lbl) { m.material.color.set(roto ? 0xe01010 : m.userData.baseColor); m.material.emissive.set(roto ? 0x550000 : 0x000000); } });
+    sucio = true;
+  }
+  function alternar(lbl) {
+    if (damagedZones.has(lbl)) damagedZones.delete(lbl); else damagedZones.add(lbl);
+    pintar(lbl);
+    update3DZoneList(prefix, damagedZones);
+    if (cartel) cartel.textContent = (damagedZones.has(lbl) ? '✓ Marcado: ' : 'Desmarcado: ') + lbl;
+  }
+
   const prevZ = (document.getElementById(prefix + '-3d-zones-data') || {value:''}).value;
-  if (prevZ) prevZ.split(', ').filter(Boolean).forEach(lbl => {
-    damagedZones.add(lbl);
-    const mz = zoneMeshes.find(m => m.userData.lbl === lbl);
-    if (mz) { mz.material.color.set(0xcc0000); mz.material.opacity = 0.7; }
-  });
+  if (prevZ) prevZ.split(', ').filter(Boolean).forEach(lbl => { damagedZones.add(lbl); pintar(lbl); });
   update3DZoneList(prefix, damagedZones);
+  if (cartel) cartel.textContent = 'Modelo 3D: ' + cam.nombre + ' · la flecha amarilla indica el frente';
 
-  function getCanvasXY(e) {
-    const rect = canvas.getBoundingClientRect();
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    return {
-      x: ((clientX - rect.left) / rect.width) * 2 - 1,
-      y: -((clientY - rect.top) / rect.height) * 2 + 1
-    };
+  // Un solo juego de eventos para dedo, lápiz y mouse (antes un toque contaba dos veces: marcaba y desmarcaba)
+  let activo = null, x0 = 0, y0 = 0, prevX = 0, prevY = 0, movio = false;
+  let rotY = 0.9, rotX = 0.3;
+  function onDown(e) {
+    if (activo !== null) return;
+    activo = e.pointerId; movio = false; x0 = prevX = e.clientX; y0 = prevY = e.clientY;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
   }
-
-  // Orbit state
-  let isDragging = false, prevX = 0, prevY = 0;
-  let rotY = 0.3, rotX = 0.15;
-  let dragMoved = false;
-
-  function onPointerDown(e) {
-    isDragging = true; dragMoved = false;
-    const pos = e.touches ? {clientX: e.touches[0].clientX, clientY: e.touches[0].clientY} : e;
-    prevX = pos.clientX; prevY = pos.clientY;
+  function onMove(e) {
+    if (e.pointerId !== activo) return;
+    if (Math.hypot(e.clientX - x0, e.clientY - y0) > 8) movio = true;
+    if (!movio) return;
+    rotY -= (e.clientX - prevX) * 0.01;
+    rotX = Math.max(-0.1, Math.min(1.45, rotX + (e.clientY - prevY) * 0.008));
+    prevX = e.clientX; prevY = e.clientY; sucio = true;
   }
-  function onPointerMove(e) {
-    if (!isDragging) return;
-    const pos = e.touches ? {clientX: e.touches[0].clientX, clientY: e.touches[0].clientY} : e;
-    const dx = pos.clientX - prevX;
-    const dy = pos.clientY - prevY;
-    if (Math.abs(dx) + Math.abs(dy) > 3) dragMoved = true;
-    rotY += dx * 0.008;
-    rotX += dy * 0.005;
-    rotX = Math.max(-0.5, Math.min(0.8, rotX));
-    prevX = pos.clientX; prevY = pos.clientY;
+  function onUp(e) {
+    if (e.pointerId !== activo) return;
+    activo = null;
+    if (movio) return;
+    const r = canvas.getBoundingClientRect();
+    mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(mouse, camera);
+    const hits = raycaster.intersectObjects(zoneMeshes, false);
+    if (hits.length) alternar(hits[0].object.userData.lbl);
   }
-  function onPointerUp(e) {
-    if (!dragMoved) {
-      // Click / tap — detect zone
-      const xy = getCanvasXY(e.changedTouches ? e.changedTouches[0] : e);
-      mouse.set(xy.x, xy.y);
-      raycaster.setFromCamera(mouse, camera);
-      const hits = raycaster.intersectObjects(zoneMeshes, false);
-      if (hits.length) {
-        const mesh = hits[0].object;
-        const lbl = mesh.userData.lbl;
-        if (damagedZones.has(lbl)) {
-          damagedZones.delete(lbl);
-          mesh.material.color.set(mesh.userData.baseColor);
-          mesh.material.opacity = mesh.userData.baseOpacity;
-        } else {
-          damagedZones.add(lbl);
-          mesh.material.color.set(0xcc0000);
-          mesh.material.opacity = 0.7;
-        }
-        update3DZoneList(prefix, damagedZones);
-      }
-    }
-    isDragging = false;
+  function onCancel(e) { if (e.pointerId === activo) activo = null; }
+  canvas.style.touchAction = 'none';
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onCancel);
+
+  function ubicarCamara() {
+    const d = cam.dist * Math.max(1, 1.45 / (W / H));
+    camera.position.set(cam.cx + d * Math.sin(rotY) * Math.cos(rotX), cam.cy + d * Math.sin(rotX), d * Math.cos(rotY) * Math.cos(rotX));
+    camera.lookAt(cam.cx, cam.cy, 0);
+    camera.updateMatrixWorld();
   }
-
-  canvas.addEventListener('mousedown', onPointerDown);
-  canvas.addEventListener('mousemove', onPointerMove);
-  canvas.addEventListener('mouseup', onPointerUp);
-  canvas.addEventListener('touchstart', onPointerDown, {passive:true});
-  canvas.addEventListener('touchmove', onPointerMove, {passive:true});
-  canvas.addEventListener('touchend', onPointerUp);
-
-  // Animate
+  ubicarCamara();
   let animId;
   function animate() {
     animId = requestAnimationFrame(animate);
-    const r = 5.5;
-    camera.position.x = r * Math.sin(rotY) * Math.cos(rotX);
-    camera.position.y = r * Math.sin(rotX) + 1;
-    camera.position.z = r * Math.cos(rotY) * Math.cos(rotX);
-    camera.lookAt(0, 0.3, 0);
+    if (!sucio || canvas.offsetParent === null) return; // dibuja solo cuando algo cambió (ahorra batería)
+    sucio = false;
+    ubicarCamara();
     renderer.render(scene, camera);
   }
   animate();
@@ -3500,29 +4048,31 @@ function init3DVisor(prefix, categoria) {
   visor3DInstances[prefix] = {
     dispose() {
       cancelAnimationFrame(animId);
+      vehicleGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
       renderer.dispose();
-      canvas.removeEventListener('mousedown', onPointerDown);
-      canvas.removeEventListener('mousemove', onPointerMove);
-      canvas.removeEventListener('mouseup', onPointerUp);
-      canvas.removeEventListener('touchstart', onPointerDown);
-      canvas.removeEventListener('touchmove', onPointerMove);
-      canvas.removeEventListener('touchend', onPointerUp);
+      canvas.removeEventListener('pointerdown', onDown);
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('pointercancel', onCancel);
     },
-    getZones() { return Array.from(damagedZones); }
+    getZones() { return Array.from(damagedZones); },
+    alternar,
+    vista(v) { [rotY, rotX] = {frente:[Math.PI/2,0.12], atras:[-Math.PI/2,0.12], der:[0,0.12], izq:[Math.PI,0.12], arriba:[0,1.45]}[v]; sucio = true; ubicarCamara(); }
   };
+}
+function vista3D(prefix, v) { const i = visor3DInstances[prefix]; if (i) i.vista(v); }
+function quitarZona3D(el) {
+  const i = visor3DInstances[el.dataset.p];
+  if (i) i.alternar(el.dataset.z);
 }
 
 function update3DZoneList(prefix, zones) {
   const list = document.getElementById(prefix + '-3d-zones');
   if (!list) return;
-  if (!zones.size) {
-    list.innerHTML = '<span style="font-size:11px;color:#bbb;font-style:italic">Ninguna aún</span>';
-  } else {
-    list.innerHTML = Array.from(zones).map(z =>
-      `<span class="zona3d-tag">✓ ${z}</span>`
-    ).join('');
-  }
-  // Sync with hidden inputs for PDF
+  list.innerHTML = !zones.size
+    ? '<span style="font-size:11px;color:#bbb;font-style:italic">Ninguna aún</span>'
+    : Array.from(zones).map(z => `<span class="zona3d-tag" style="cursor:pointer" data-p="${prefix}" data-z="${esc(z)}" onclick="quitarZona3D(this)">✓ ${esc(z)} ✕</span>`).join('');
+  // Campo oculto: lo usan el PDF y el autoguardado
   const hidden = document.getElementById(prefix + '-3d-zones-data');
   if (hidden) hidden.value = Array.from(zones).join(', ');
 }
@@ -3532,267 +4082,189 @@ function get3DZones(prefix) {
   return inst ? inst.getZones() : [];
 }
 
-// ── CONSTRUCTORES DE VEHÍCULOS 3D ──
-function buildVehicle3D(scene, group, zoneMeshes, categoria) {
-  const mat = (color, op=1, transparent=false) => new THREE.MeshPhongMaterial({
-    color, opacity: op, transparent: transparent || op < 1,
-    side: THREE.DoubleSide, shininess: 80
+// ── CONSTRUCTORES DE VEHÍCULOS 3D (v3.32) ──
+// Cada parte del vehículo es una pieza tocable. x+ = frente · z+ = lado derecho.
+const CAM_3D = {
+  sedan:  {nombre:'automóvil', dist:5.6, cx:0,    cy:0.25, frente:2.0},
+  suv:    {nombre:'SUV', dist:5.8, cx:0,    cy:0.35, frente:2.0},
+  pickup: {nombre:'camioneta', dist:6.1, cx:0,    cy:0.35, frente:2.1},
+  furgon: {nombre:'furgón', dist:6.4, cx:0,    cy:0.5,  frente:2.1},
+  camion: {nombre:'camión', dist:9.2, cx:-0.6, cy:0.7,  frente:2.6},
+  tractor:{nombre:'tractor sin semi', dist:6.4, cx:1.1, cy:0.6, frente:2.6},
+  omnibus:{nombre:'ómnibus', dist:8.2, cx:0,    cy:0.7,  frente:3.0}
+};
+const C3 = {vidrio:0x9fd3ee, goma:0x2b2b2b, luz:0xfff3c4, giro:0xf0a030, stop:0xb04a5a, plast:0x59606b, parr:0x343a44, int:0x14161c};
+
+function kit3D(group, zoneMeshes) {
+  const pieza = (lbl, geo, color) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshPhongMaterial({color, shininess: 60, side: THREE.DoubleSide}));
+    group.add(m);
+    if (lbl) { m.userData.lbl = lbl; m.userData.baseColor = color; zoneMeshes.push(m); }
+    return m;
+  };
+  // caja por límites [x0,x1] [y0,y1] [z0,z1]
+  const caja = (lbl, x, y, z, color) => {
+    const m = pieza(lbl, new THREE.BoxGeometry(Math.abs(x[1]-x[0]), Math.abs(y[1]-y[0]), Math.abs(z[1]-z[0])), color);
+    m.position.set((x[0]+x[1])/2, (y[0]+y[1])/2, (z[0]+z[1])/2);
+    return m;
+  };
+  // perfil lateral (puntos x,y) extruido entre z0 y z1
+  const perfil = (lbl, pts, z, color) => {
+    const s = new THREE.Shape(); pts.forEach((p,i) => i ? s.lineTo(p[0],p[1]) : s.moveTo(p[0],p[1]));
+    const a = Math.min(z[0],z[1]), b = Math.max(z[0],z[1]);
+    const m = pieza(lbl, new THREE.ExtrudeGeometry(s, {depth: b-a, bevelEnabled: false}), color);
+    m.position.z = a;
+    return m;
+  };
+  const rueda = (lbl, x, y, z, r, ancho) => {
+    const m = pieza(lbl, new THREE.CylinderGeometry(r, r, ancho, 24), C3.goma); m.rotation.x = Math.PI/2; m.position.set(x, y, z);
+    const l = pieza(lbl, new THREE.CylinderGeometry(r*0.58, r*0.58, ancho+0.03, 16), 0xb5bac2); l.rotation.x = Math.PI/2; l.position.set(x, y, z);
+  };
+  const lados = fn => [[1,'der.','derecho','derecha'],[-1,'izq.','izquierdo','izquierda']].forEach(a => fn(...a));
+  return {caja, perfil, rueda, lados};
+}
+
+function buildVehicle3D(group, zoneMeshes, categoria) {
+  const k = kit3D(group, zoneMeshes);
+  if (categoria === 'camion' || categoria === 'tractor') buildCamion3D(k, categoria === 'camion');
+  else if (categoria === 'omnibus') buildOmnibus3D(k);
+  else buildLiviano3D(k, categoria);
+}
+
+// Automóvil, SUV, camioneta y furgón
+function buildLiviano3D(k, cat) {
+  const {caja, perfil, rueda, lados} = k;
+  const P = {
+    sedan:  {c:0x2f6fd0, b:-0.14, m:0.36, t:0.86, pb:0.95, pt:0.40, tr:-0.76, lb:-1.22, pd:0.78, pm:-0.10, pf:-0.95, r:0.33, xr:-1.32},
+    suv:    {c:0x2f6fd0, b:-0.06, m:0.50, t:1.06, pb:0.98, pt:0.50, tr:-1.50, lb:-1.80, pd:0.78, pm:-0.10, pf:-0.95, r:0.37, xr:-1.32},
+    pickup: {c:0xb5562a, b:0.00,  m:0.54, t:1.10, pb:0.92, pt:0.45, tr:-0.55, lb:-0.68, pd:0.78, pm:0.02,  pf:-0.66, r:0.40, xr:-1.35},
+    furgon: {c:0x4c8a46, b:-0.06, m:0.56, t:1.45, pb:1.32, pt:0.85, tr:-1.94, lb:-1.94, pd:0.98, pm:0.10,  pf:-1.94, r:0.36, xr:-1.35}
+  }[cat] || null;
+  if (!P) return buildLiviano3D(k, 'sedan');
+  const {c, b, m, t, pb, pt, tr, lb, pd, pm, pf, r, xr} = P, pick = cat === 'pickup', furg = cat === 'furgon', suv = cat === 'suv';
+  const yr = -0.5 + r, e = 0.02, f = 1.86;
+
+  // Interior (no se toca)
+  caja(null, [pick ? lb : -1.8, pb-0.05], [b, m-0.06], [-0.6, 0.6], C3.int);
+  caja(null, [pb-0.05, 1.8], [b, m-0.16], [-0.6, 0.6], C3.int);
+  perfil(null, [[pb-0.1,m-0.04],[pt-0.07,t-0.06],[tr+0.06,t-0.06],[lb+0.06,m-0.04]], [-0.53,0.53], C3.int);
+
+  // Frente
+  caja('Paragolpes frontal', [f, 2.02], [b-0.02, b+0.17], [-0.77, 0.77], C3.plast);
+  caja('Parrilla', [f-0.06, 1.94], [b+0.19, m-0.1], [-0.34, 0.34], C3.parr);
+  perfil('Capó', [[pb,m+0.01],[f+0.04,m-0.07],[f+0.04,m-0.14],[pb,m-0.14]], [-0.6, 0.6], c);
+  perfil('Parabrisas', [[pb,m+0.01],[pt,t],[pt-0.08,t],[pb-0.1,m+0.01]], [-0.56, 0.56], C3.vidrio);
+  caja('Techo', [tr, pt], [t-0.03, t+0.05], [-0.64, 0.64], c);
+
+  lados((s, ab, o, a) => {
+    caja('Faro ' + o, [f-0.06, 1.95], [b+0.19, m-0.1], [s*0.36, s*0.57], C3.luz);
+    caja('Luz giro front. ' + ab, [f-0.06, 1.95], [b+0.19, m-0.1], [s*0.58, s*0.76], C3.giro);
+    caja('Guardabarro frontal ' + ab, [pd+e, f-0.07], [b+0.02, m-0.02], [s*0.6, s*0.76], c);
+    caja('Zócalo ' + o, [pf+e, pd], [b-0.04, b+0.08], [s*0.6, s*0.79], C3.plast);
+    caja('Puerta delantera ' + ab, [pm+e/2, pd], [b+0.1, m], [s*0.62, s*0.76], c);
+    const xIncl = y => pb + (pt-pb)*(y-m)/(t-m);
+    perfil('Vidrio delantero ' + ab, [[pb-0.12,m+0.02],[xIncl(t-0.05)-0.1,t-0.05],[pm+0.02,t-0.05],[pm+0.02,m+0.02]], [s*0.55, s*0.64], C3.vidrio);
+    caja('Espejo lateral ' + o, [pd-0.12, pd+0.03], [m+0.06, m+0.2], [s*0.66, s*0.9], C3.plast);
+    rueda('Neumático front. ' + ab, 1.28, yr, s*0.72, r, 0.24);
+    rueda('Neumático tras. ' + ab, xr, yr, s*0.72, r, 0.24);
+
+    if (furg) {
+      caja('Lateral de carga ' + ab, [pf, pm-e/2], [b+0.1, t-0.02], [s*0.6, s*0.76], c);
+    } else {
+      caja('Puerta trasera ' + ab, [pf+e, pm-e/2], [b+0.1, m], [s*0.62, s*0.76], c);
+      const fin = suv ? -0.95 : lb + 0.12;
+      perfil('Vidrio trasero ' + ab, [[pm-0.02,m+0.02],[pm-0.02,t-0.05],[suv ? -0.95 : tr+0.02,t-0.05],[fin,m+0.02]], [s*0.55, s*0.64], C3.vidrio);
+      if (suv) perfil('Guardabarro trasero ' + ab, [[-0.98,m-0.02],[-0.98,t-0.05],[tr,t-0.05],[-1.8,m-0.02]], [s*0.55, s*0.66], c);
+      caja('Guardabarro trasero ' + ab, [-f+0.04, pf-e/2], [b+0.02, pick ? m-0.22 : m-0.02], [s*0.6, s*0.76], c);
+      if (pick) caja('Lateral de caja ' + ab, [-f+0.04, pf-e/2], [m-0.2, m+0.08], [s*0.64, s*0.76], c);
+    }
+    caja('Luz trasera ' + a, [-1.95, -f+0.05], [b+0.2, m-0.04], [s*0.4, s*0.58], C3.stop);
+    caja('Luz giro tras. ' + ab, [-1.95, -f+0.05], [b+0.2, m-0.04], [s*0.59, s*0.76], C3.giro);
   });
 
-  if (categoria === 'sedan' || categoria === 'suv' || categoria === 'default') {
-    buildSedan3D(group, zoneMeshes, mat, categoria === 'suv');
-  } else if (categoria === 'pickup') {
-    buildPickup3D(group, zoneMeshes, mat);
-  } else if (categoria === 'furgon') {
-    buildFurgon3D(group, zoneMeshes, mat);
-  } else if (categoria === 'camion') {
-    buildCamion3D(group, zoneMeshes, mat);
-  } else if (categoria === 'omnibus') {
-    buildOmnibus3D(group, zoneMeshes, mat);
+  // Parte trasera
+  caja('Paragolpes trasero', [-2.02, -f], [b-0.02, b+0.17], [-0.77, 0.77], C3.plast);
+  if (pick) {
+    perfil('Luneta', [[lb,m],[tr,t-0.03],[tr+0.06,t-0.03],[lb+0.06,m]], [-0.56,0.56], C3.vidrio);
+    caja('Piso de caja', [-f+0.04, lb-0.03], [b+0.12, b+0.2], [-0.63, 0.63], C3.plast);
+    caja('Portón trasero', [-1.93, -f+0.04], [b+0.19, m+0.08], [-0.38, 0.38], c);
+  } else if (furg) {
+    caja('Puertas traseras', [-2.0, -1.93], [m-0.03, t-0.02], [-0.76, 0.76], c);
+    caja('Puertas traseras', [-1.96, -1.84], [b+0.19, m-0.04], [-0.38, 0.38], c);
   } else {
-    buildSedan3D(group, zoneMeshes, mat, false);
+    perfil('Luneta', [[lb,m+0.01],[tr,t-0.01],[tr+0.07,t-0.01],[lb+0.1,m+0.01]], [-0.56,0.56], C3.vidrio);
+    caja('Tapa baúl / 5ta puerta', [-1.93, -f+0.05], [b+0.19, m-0.03], [-0.38, 0.38], c);
+    caja('Tapa baúl / 5ta puerta', [-1.88, lb], [m-0.05, m+0.02], [-0.6, 0.6], c);
   }
 }
 
-function addZoneMesh(group, zoneMeshes, geometry, material, lbl, baseColor, baseOpacity=0.18) {
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.userData.lbl = lbl;
-  mesh.userData.baseColor = baseColor;
-  mesh.userData.baseOpacity = baseOpacity;
-  zoneMeshes.push(mesh);
-  group.add(mesh);
-  return mesh;
+// Camión / tractor: cabina + caja o semirremolque
+function buildCamion3D(k, conCaja) {
+  const {caja, perfil, rueda, lados} = k, c = 0x2f6fd0, g = 0x8fa0b3;
+  caja(null, [1.3, 2.42], [0.05, 1.6], [-0.85, 0.85], C3.int);
+  caja(null, [conCaja ? -3.7 : -0.6, 1.3], [-0.1, 0.12], [-0.45, 0.45], C3.int);
+  caja('Paragolpes frontal', [2.42, 2.62], [-0.25, 0.1], [-1.0, 1.0], C3.plast);
+  caja('Parrilla', [2.42, 2.54], [0.13, 0.75], [-0.5, 0.5], C3.parr);
+  caja('Parabrisas', [2.42, 2.52], [0.8, 1.5], [-0.86, 0.86], C3.vidrio);
+  caja('Techo cabina', [1.25, 2.46], [1.6, 1.7], [-0.95, 0.95], c);
+  lados((s, ab, o, a) => {
+    caja('Faro ' + o, [2.42, 2.55], [0.13, 0.45], [s*0.53, s*0.76], C3.luz);
+    caja('Luz giro front. ' + ab, [2.42, 2.55], [0.13, 0.45], [s*0.78, s*0.98], C3.giro);
+    caja('Guardabarro frontal ' + ab, [1.25, 2.4], [0.02, 0.34], [s*0.86, s*0.98], C3.plast);
+    caja('Puerta delantera ' + ab, [1.45, 2.4], [0.36, 0.86], [s*0.86, s*0.97], c);
+    caja('Vidrio delantero ' + ab, [1.5, 2.36], [0.89, 1.52], [s*0.86, s*0.94], C3.vidrio);
+    caja('Lateral trasero de cabina ' + ab, [1.25, 1.43], [0.36, 1.56], [s*0.86, s*0.97], c);
+    caja('Espejo lateral ' + o, [2.38, 2.5], [0.85, 1.25], [s*1.0, s*1.2], C3.plast);
+    rueda('Neumático front. ' + ab, 1.9, -0.1, s*0.9, 0.4, 0.28);
+    if (conCaja) {
+      caja('Caja / semirremolque: lateral delantero ' + ab, [-1.38, 1.1], [0.3, 1.9], [s*0.9, s*1.02], g);
+      caja('Caja / semirremolque: lateral trasero ' + ab, [-3.9, -1.42], [0.3, 1.9], [s*0.9, s*1.02], g);
+      [0.35, -2.4, -3.25].forEach(x => rueda('Neumáticos traseros ' + ab, x, -0.1, s*0.85, 0.4, 0.4));
+      caja('Luz trasera ' + a, [-4.02, -3.88], [0.08, 0.27], [s*0.4, s*0.68], C3.stop);
+      caja('Luz giro tras. ' + ab, [-4.02, -3.88], [0.08, 0.27], [s*0.7, s*0.98], C3.giro);
+    } else {
+      [0.4, -0.35].forEach(x => rueda('Neumáticos traseros ' + ab, x, -0.1, s*0.8, 0.4, 0.4));
+    }
+  });
+  if (conCaja) {
+    caja('Techo de caja / semirremolque', [-3.9, 1.1], [1.9, 1.98], [-1.02, 1.02], g);
+    caja(null, [1.02, 1.1], [0.3, 1.9], [-0.9, 0.9], g);
+    caja('Trasero de caja / semirremolque', [-4.0, -3.9], [0.3, 1.94], [-1.0, 1.0], 0xa5b3c3);
+    caja('Paragolpes trasero', [-4.05, -3.9], [-0.28, 0.05], [-1.0, 1.0], C3.plast);
+  }
 }
 
-function buildSedan3D(group, zoneMeshes, mat, isSUV) {
-  const h = isSUV ? 0.72 : 0.52;
-  const bodyY = isSUV ? 0.18 : 0.12;
-
-  // Carrocería principal
-  const bodyGeo = new THREE.BoxGeometry(3.8, h, 1.5);
-  const body = new THREE.Mesh(bodyGeo, mat(0x2255aa));
-  body.position.set(0, bodyY, 0);
-  body.castShadow = true;
-  group.add(body);
-
-  // Cabina
-  const cabH = isSUV ? 0.58 : 0.52;
-  const cabGeo = new THREE.BoxGeometry(1.8, cabH, 1.35);
-  cabGeo.translate(0, 0, 0);
-  const cab = new THREE.Mesh(cabGeo, mat(0x3366cc));
-  cab.position.set(-0.1, bodyY + h/2 + cabH/2 - 0.05, 0);
-  cab.castShadow = true;
-  group.add(cab);
-
-  // Parabrisas
-  const paraGeo = new THREE.PlaneGeometry(1.3, cabH * 0.85);
-  const paraM = mat(0x88ccff, 0.35, true);
-  const para = new THREE.Mesh(paraGeo, paraM);
-  para.position.set(-0.1 + 0.9, bodyY + h/2 + cabH*0.42, 0);
-  para.rotation.y = -Math.PI/2 + 0.35;
-  group.add(para);
-
-  // Luneta
-  const lunGeo = new THREE.PlaneGeometry(1.1, cabH * 0.78);
-  const lun = new THREE.Mesh(lunGeo, mat(0x88ccff, 0.35, true));
-  lun.position.set(-0.1 - 0.9, bodyY + h/2 + cabH*0.42, 0);
-  lun.rotation.y = Math.PI/2 + 0.35;
-  group.add(lun);
-
-  // Ruedas
-  const wheelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.22, 16);
-  const wheelMat = mat(0x333333);
-  const rimGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.24, 8);
-  const rimMat = mat(0xaaaaaa);
-  [[-1.2, 0.82], [-1.2, -0.82], [1.2, 0.82], [1.2, -0.82]].forEach(([x, z]) => {
-    const w = new THREE.Mesh(wheelGeo, wheelMat);
-    w.rotation.z = Math.PI/2;
-    w.position.set(x, -0.18, z);
-    group.add(w);
-    const r = new THREE.Mesh(rimGeo, rimMat);
-    r.rotation.z = Math.PI/2;
-    r.position.set(x, -0.18, z);
-    group.add(r);
-  });
-
-  // ZONAS INTERACTIVAS (invisibles, superpuestas)
-  const zoneAlpha = 0.18;
-  const zC = 0x4488ff;
-
-  // Frontal
-  const frontGeo = new THREE.BoxGeometry(0.35, h + 0.1, 1.6);
-  const frontM = mat(zC, zoneAlpha, true);
-  addZoneMesh(group, zoneMeshes, frontGeo, frontM, 'Frente / Paragolpes frontal', zC, zoneAlpha)
-    .position.set(1.9 + 0.17, bodyY, 0);
-
-  // Trasero
-  const rearGeo = new THREE.BoxGeometry(0.35, h + 0.1, 1.6);
-  const rearM = mat(zC, zoneAlpha, true);
-  addZoneMesh(group, zoneMeshes, rearGeo, rearM, 'Trasero / Paragolpes trasero', zC, zoneAlpha)
-    .position.set(-1.9 - 0.17, bodyY, 0);
-
-  // Lateral derecho
-  const latDGeo = new THREE.BoxGeometry(3.4, h + 0.15, 0.18);
-  addZoneMesh(group, zoneMeshes, latDGeo, mat(zC, zoneAlpha, true), 'Lateral derecho', zC, zoneAlpha)
-    .position.set(0, bodyY, 0.84);
-
-  // Lateral izquierdo
-  const latIGeo = new THREE.BoxGeometry(3.4, h + 0.15, 0.18);
-  addZoneMesh(group, zoneMeshes, latIGeo, mat(zC, zoneAlpha, true), 'Lateral izquierdo', zC, zoneAlpha)
-    .position.set(0, bodyY, -0.84);
-
-  // Techo
-  const techoGeo = new THREE.BoxGeometry(1.7, 0.18, 1.4);
-  addZoneMesh(group, zoneMeshes, techoGeo, mat(zC, zoneAlpha, true), 'Techo / Cabina', zC, zoneAlpha)
-    .position.set(-0.1, bodyY + h/2 + cabH - 0.05, 0);
-
-  // Capó
-  const capoGeo = new THREE.BoxGeometry(1.3, 0.18, 1.5);
-  addZoneMesh(group, zoneMeshes, capoGeo, mat(zC, zoneAlpha, true), 'Capó', zC, zoneAlpha)
-    .position.set(0.85, bodyY + h/2 + 0.08, 0);
-
-  // Baúl/Maletero
-  const baulGeo = new THREE.BoxGeometry(0.9, 0.18, 1.5);
-  addZoneMesh(group, zoneMeshes, baulGeo, mat(zC, zoneAlpha, true), isSUV ? '5ta puerta / Portón' : 'Baúl / Maletero', zC, zoneAlpha)
-    .position.set(-1.35, bodyY + h/2 + 0.08, 0);
-
-  // Neumáticos
-  [[-1.2, 0.82,'Neumático trasero der.'], [-1.2, -0.82,'Neumático trasero izq.'],
-   [1.2, 0.82,'Neumático delantero der.'], [1.2, -0.82,'Neumático delantero izq.']].forEach(([x,z,lbl]) => {
-    const nGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.26, 14);
-    addZoneMesh(group, zoneMeshes, nGeo, mat(0x222222, 0.2, true), lbl, 0x222222, 0.2)
-      .position.set(x, -0.18, z);
-  });
-}
-
-function buildPickup3D(group, zoneMeshes, mat) {
-  const zC = 0x4488ff, zA = 0.18;
-  // Cabina
-  const cabGeo = new THREE.BoxGeometry(1.6, 0.88, 1.55);
-  const cab = new THREE.Mesh(cabGeo, mat(0x8b3a0f));
-  cab.position.set(0.8, 0.44, 0);
-  cab.castShadow = true;
-  group.add(cab);
-  // Caja trasera
-  const cajaGeo = new THREE.BoxGeometry(1.8, 0.48, 1.55);
-  const caja = new THREE.Mesh(cajaGeo, mat(0x7a3208));
-  caja.position.set(-0.9, 0.24, 0);
-  group.add(caja);
-  // Lados caja
-  ['N','S'].forEach((s,i) => {
-    const ladoGeo = new THREE.BoxGeometry(1.8, 0.45, 0.06);
-    const lado = new THREE.Mesh(ladoGeo, mat(0x7a3208));
-    lado.position.set(-0.9, 0.46, (i===0?0.77:-0.77));
-    group.add(lado);
-  });
-  // Ruedas dobles traseras
-  const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.2, 14);
-  const wMat = mat(0x222222);
-  [[-1.3,0.85],[-1.3,-0.85],[1.1,0.88],[1.1,-0.88]].forEach(([x,z]) => {
-    const w = new THREE.Mesh(wheelGeo, wMat);
-    w.rotation.z = Math.PI/2; w.position.set(x, -0.05, z);
-    group.add(w);
-  });
-  // Zonas
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(0.3,0.9,1.6), mat(zC,zA,true), 'Frente', zC, zA).position.set(1.62, 0.44, 0);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(0.3,0.5,1.6), mat(zC,zA,true), 'Portón trasero', zC, zA).position.set(-1.82, 0.24, 0);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(3.5,0.9,0.18), mat(zC,zA,true), 'Lateral derecho', zC, zA).position.set(0, 0.35, 0.85);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(3.5,0.9,0.18), mat(zC,zA,true), 'Lateral izquierdo', zC, zA).position.set(0, 0.35, -0.85);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(1.55,0.18,1.55), mat(zC,zA,true), 'Techo cabina', zC, zA).position.set(0.8, 0.88, 0);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(1.55,0.18,1.55), mat(zC,zA,true), 'Capó', zC, zA).position.set(1.7, 0.88+0.18, 0);
-}
-
-function buildFurgon3D(group, zoneMeshes, mat) {
-  const zC = 0x4488ff, zA = 0.18;
-  // Cuerpo alto
-  const bodyGeo = new THREE.BoxGeometry(4.2, 1.5, 1.8);
-  const body = new THREE.Mesh(bodyGeo, mat(0x3d6b38));
-  body.position.set(0, 0.6, 0);
-  body.castShadow = true;
-  group.add(body);
-  // Parabrisas
-  const pGeo = new THREE.PlaneGeometry(1.6, 0.85);
-  const pMesh = new THREE.Mesh(pGeo, mat(0x88ccff, 0.4, true));
-  pMesh.position.set(2.1, 0.9, 0);
-  pMesh.rotation.y = -Math.PI/2 + 0.25;
-  group.add(pMesh);
-  // Ruedas
-  const wGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 14);
-  const wMat = mat(0x222222);
-  [[-1.4,0.95],[-1.4,-0.95],[1.5,0.95],[1.5,-0.95]].forEach(([x,z]) => {
-    const w = new THREE.Mesh(wGeo, wMat);
-    w.rotation.z = Math.PI/2; w.position.set(x, -0.1, z);
-    group.add(w);
-  });
-  // Zonas
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(0.3,1.55,1.9), mat(zC,zA,true), 'Frente cabina', zC, zA).position.set(2.25, 0.6, 0);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(0.3,1.55,1.9), mat(zC,zA,true), 'Puertas traseras', zC, zA).position.set(-2.25, 0.6, 0);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(4.1,1.55,0.2), mat(zC,zA,true), 'Lateral derecho', zC, zA).position.set(0, 0.6, 0.95);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(4.1,1.55,0.2), mat(zC,zA,true), 'Lateral izquierdo', zC, zA).position.set(0, 0.6, -0.95);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(4.0,0.2,1.85), mat(zC,zA,true), 'Techo', zC, zA).position.set(0, 1.42, 0);
-}
-
-function buildCamion3D(group, zoneMeshes, mat) {
-  const zC = 0x4488ff, zA = 0.18;
-  // Cabina
-  const cabGeo = new THREE.BoxGeometry(1.5, 1.7, 2.0);
-  const cab = new THREE.Mesh(cabGeo, mat(0x1a3a5c));
-  cab.position.set(1.9, 0.65, 0);
-  group.add(cab);
-  // Semirremolque
-  const remGeo = new THREE.BoxGeometry(5.0, 1.8, 2.0);
-  const rem = new THREE.Mesh(remGeo, mat(0x2a4a6c));
-  rem.position.set(-1.6, 0.5, 0);
-  group.add(rem);
-  // Ruedas
-  const wGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.24, 14);
-  const wMat = mat(0x111111);
-  [[2.2,1.0],[2.2,-1.0],[-0.5,1.0],[-0.5,-1.0],[-2.5,1.0],[-2.5,-1.0],
-   [-0.5,1.25],[-0.5,-1.25],[-2.5,1.25],[-2.5,-1.25]].forEach(([x,z]) => {
-    const w = new THREE.Mesh(wGeo, wMat);
-    w.rotation.z = Math.PI/2; w.position.set(x, -0.22, z);
-    group.add(w);
-  });
-  // Zonas
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(0.3,1.75,2.1), mat(zC,zA,true), 'Frente cabina', zC, zA).position.set(2.7, 0.65, 0);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(0.3,1.85,2.1), mat(zC,zA,true), 'Trasero semirremolque', zC, zA).position.set(-4.25, 0.5, 0);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(6.4,1.8,0.2), mat(zC,zA,true), 'Lateral derecho', zC, zA).position.set(-0.5, 0.55, 1.1);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(6.4,1.8,0.2), mat(zC,zA,true), 'Lateral izquierdo', zC, zA).position.set(-0.5, 0.55, -1.1);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(1.4,0.2,2.0), mat(zC,zA,true), 'Techo cabina', zC, zA).position.set(1.9, 1.55, 0);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(4.9,0.2,2.0), mat(zC,zA,true), 'Techo semirremolque', zC, zA).position.set(-1.6, 1.42, 0);
-}
-
-function buildOmnibus3D(group, zoneMeshes, mat) {
-  const zC = 0x4488ff, zA = 0.18;
-  const bodyGeo = new THREE.BoxGeometry(5.5, 1.9, 2.1);
-  const body = new THREE.Mesh(bodyGeo, mat(0x534ab7));
-  body.position.set(0, 0.75, 0);
-  group.add(body);
-  // Ventanas laterales
-  for (let i = -2; i <= 2; i++) {
-    ['N','S'].forEach((s,si) => {
-      const wGeo = new THREE.PlaneGeometry(0.7, 0.6);
-      const wM = new THREE.Mesh(wGeo, mat(0x88ccff, 0.35, true));
-      wM.position.set(i * 0.9, 0.9, (si===0?1.06:-1.06));
-      if (si===0) wM.rotation.y = 0; else wM.rotation.y = Math.PI;
-      group.add(wM);
+function buildOmnibus3D(k) {
+  const {caja, rueda, lados} = k, c = 0x6a60c8;
+  caja(null, [-2.84, 2.84], [-0.05, 1.6], [-0.85, 0.85], C3.int);
+  caja('Paragolpes frontal', [2.86, 3.02], [-0.25, 0.08], [-1.0, 1.0], C3.plast);
+  caja('Frente (panel)', [2.86, 2.95], [0.1, 0.62], [-0.5, 0.5], c);
+  caja('Parabrisas', [2.86, 2.95], [0.65, 1.55], [-0.95, 0.95], C3.vidrio);
+  caja('Paragolpes trasero', [-3.02, -2.86], [-0.25, 0.08], [-1.0, 1.0], C3.plast);
+  caja('Trasero (panel)', [-2.95, -2.86], [0.1, 0.82], [-0.5, 0.5], c);
+  caja('Luneta', [-2.95, -2.86], [0.86, 1.55], [-0.9, 0.9], C3.vidrio);
+  caja('Techo', [-2.9, 2.9], [1.6, 1.7], [-1.0, 1.0], c);
+  lados((s, ab, o, a) => {
+    caja('Faro ' + o, [2.86, 2.97], [0.1, 0.5], [s*0.53, s*0.76], C3.luz);
+    caja('Luz giro front. ' + ab, [2.86, 2.97], [0.1, 0.5], [s*0.78, s*0.98], C3.giro);
+    caja('Luz trasera ' + a, [-2.97, -2.86], [0.1, 0.6], [s*0.53, s*0.76], C3.stop);
+    caja('Luz giro tras. ' + ab, [-2.97, -2.86], [0.1, 0.6], [s*0.78, s*0.98], C3.giro);
+    if (s > 0) caja('Puerta delantera der.', [2.2, 2.84], [-0.1, 1.5], [0.88, 1.01], 0x8f88dd);
+    [['delantero','delantera',0.95, s > 0 ? 2.17 : 2.84],['central','central',-0.95,0.92],['trasero','trasera',-2.84,-0.98]].forEach(([n,n2,x0,x1]) => {
+      caja('Lateral ' + n + ' ' + ab, [x0, x1], [0.02, 0.78], [s*0.88, s*1.0], c);
+      caja('Ventanilla ' + n2 + ' ' + ab, [x0, x1], [0.82, 1.5], [s*0.88, s*0.97], C3.vidrio);
     });
-  }
-  // Ruedas
-  const wGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.24, 14);
-  const wMat = mat(0x111111);
-  [[-2,1.1],[-2,-1.1],[2,1.1],[2,-1.1]].forEach(([x,z]) => {
-    const w = new THREE.Mesh(wGeo, wMat);
-    w.rotation.z = Math.PI/2; w.position.set(x, -0.2, z);
-    group.add(w);
+    caja('Espejo lateral ' + o, [2.88, 3.0], [0.95, 1.35], [s*1.02, s*1.2], C3.plast);
+    rueda('Neumático front. ' + ab, 1.75, -0.1, s*0.92, 0.4, 0.26);
+    rueda('Neumático tras. ' + ab, -1.8, -0.1, s*0.92, 0.4, 0.26);
   });
-  // Zonas
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(0.3,1.95,2.15), mat(zC,zA,true), 'Frente', zC, zA).position.set(2.9, 0.75, 0);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(0.3,1.95,2.15), mat(zC,zA,true), 'Trasero', zC, zA).position.set(-2.9, 0.75, 0);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(5.4,1.9,0.2), mat(zC,zA,true), 'Lateral derecho', zC, zA).position.set(0, 0.75, 1.1);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(5.4,1.9,0.2), mat(zC,zA,true), 'Lateral izquierdo', zC, zA).position.set(0, 0.75, -1.1);
-  addZoneMesh(group, zoneMeshes, new THREE.BoxGeometry(5.3,0.2,2.05), mat(zC,zA,true), 'Techo', zC, zA).position.set(0, 1.72, 0);
 }
+
+// Al elegir el tipo o escribir la marca, el modelo cambia solo
+document.addEventListener('change', function(e) {
+  const mt = ((e.target.name || '').match(/^v(\d+)-tipo$/) || (e.target.id || '').match(/^v(\d+)-marca$/));
+  if (mt && !agRestaurando && state.vehs[+mt[1]]) trigger3DForVeh('v' + mt[1], state.vehs[+mt[1]]);
+});
 
 // ── TRIGGER: iniciar 3D cuando se muestra la hoja del vehículo ──
 function trigger3DForVeh(prefix, tipoVeh) {
@@ -3802,7 +4274,8 @@ function trigger3DForVeh(prefix, tipoVeh) {
   const tipoRadio = document.querySelector(`input[name="${prefix}-tipo"]:checked`);
   const tipoSel = tipoRadio ? tipoRadio.value.toLowerCase() : '';
   let cat = 'sedan';
-  if (tipoVeh === 'camion' || tipoSel.includes('camión') || tipoSel.includes('tráiler') || tipoSel.includes('semi')) cat = 'camion';
+  if (tipoSel.includes('sin semi')) cat = 'tractor';
+  else if (tipoVeh === 'camion' || tipoSel.includes('camión') || tipoSel.includes('tráiler') || tipoSel.includes('semi')) cat = 'camion';
   else if (tipoVeh === 'omnibus' || tipoSel.includes('ómnibus') || tipoSel.includes('minibús') || tipoSel.includes('colectivo')) cat = 'omnibus';
   else if (tipoSel.includes('camioneta') || tipoSel.includes('pickup')) cat = 'pickup';
   else if (tipoSel.includes('furgón') || tipoSel.includes('furgon')) cat = 'furgon';
@@ -4142,8 +4615,7 @@ document.addEventListener('click', function(e) {
   const isActive = el.classList.contains('damaged');
   if (isActive) {
     el.classList.remove('damaged');
-    el.style.fill = 'transparent';
-    el.style.stroke = 'transparent';
+    el.style.fill = el.style.stroke = el.style.strokeWidth = ''; // vuelve a su color original
   } else {
     el.classList.add('damaged');
     el.style.fill = 'rgba(200,0,0,0.35)';
@@ -4337,7 +4809,7 @@ function revisarCoherencia() {
     reglas.forEach(([k,l,re]) => {
       const el = document.getElementById(p+'-aus-'+k);
       if (!el || !el.checked) return;
-      const choc = [...new Set(zonas.filter(z => re.test(z)))];
+      const choc = [...new Set(zonas.filter(z => re.test(z)).concat(deformChoca(p, k)))];
       if (choc.length) av.push(`V${i+1}: marcaste "${l}" pero hay zonas dañadas en esa parte (${choc.join(', ')})`);
     });
   });
@@ -4372,9 +4844,9 @@ function agRecolectar() {
   });
   return {
     ver: 1, ts: Date.now(),
-    st: {vehs: state.vehs, viaType: state.viaType, nVias: state.nVias, contexto: state.contexto, cur: state.cur, gps: state.gps, colision: state.colision},
+    st: {vehs: state.vehs, viaType: state.viaType, nVias: state.nVias, contexto: state.contexto, cur: state.cur, gps: state.gps, colision: state.colision, config: state.config},
     ram: ramCount,
-    col: colSelected, vals, victimas, tr: trCount, cam: camCount, imp: impCount, pc: pcCount, cqi: cqIndCount, sen: senSel,
+    col: colSelected, vals, victimas, tr: trCount, cam: camCount, imp: impCount, pc: pcCount, cqi: cqIndCount, cqh: cqHuCount, cqv: cqViCount, sen: senSel,
     zonas2d: Array.from(cont.querySelectorAll('.vzone.damaged')).map(el => el.id),
     auto: Array.from(cont.querySelectorAll('[data-auto="1"]')).map(el => el.id).filter(Boolean)
   };
@@ -4425,12 +4897,15 @@ function nuevoRelevamiento() {
   location.reload();
 }
 
+document.addEventListener('DOMContentLoaded', renderConfGrid);
+if (document.readyState !== 'loading') setTimeout(renderConfGrid, 0);
+
 function agRestaurar() {
   const d = agLeer(); if (!d) return;
   agRestaurando = true;
   try {
     state.vehs = d.st.vehs.slice(); state.viaType = d.st.viaType; state.contexto = d.st.contexto;
-    state.gps = d.st.gps || null; state.colision = d.st.colision || null;
+    state.gps = d.st.gps || null; state.colision = d.st.colision || null; state.config = d.st.config || null;
     document.getElementById('nro-expte').value = d.vals['nro-expte'] || '';
     if (d.st.nVias) { state.nVias = d.st.nVias; document.getElementById('n-vias').value = String(d.st.nVias); }
     ['auto','moto','camion','omnibus','bici','otro'].forEach(updateVehCard);
@@ -4462,6 +4937,8 @@ function agRestaurar() {
     while (impCount < (d.imp || 1)) agregarImpacto();
     while (pcCount < (d.pc || 0)) agregarPoscol();
     while (cqIndCount < (d.cqi || 0)) agregarIndicioCq();
+    while (cqHuCount < (d.cqh || 0)) cqAgregar('hu');
+    while (cqViCount < (d.cqv || 0)) cqAgregar('vi');
     while (impCount > Math.max(1, d.imp || 1)) { const el = document.getElementById('imp-'+impCount); if (el) el.remove(); impCount--; }
     Object.assign(senSel, d.sen || {});
     Object.keys(senSel).forEach(key => { const [p,t] = key.split('|'); renderSenSel(p, t); });
@@ -4474,6 +4951,7 @@ function agRestaurar() {
     if (state.viaType === 'multiple') { dibujarRamales(); refrescarRamales(); }
     restVals(cont, d.vals);
     if (state.viaType === 'multiple') dibujarRamales();
+    setConfig(state.config);
 
     // Bloques que se muestran u ocultan según lo elegido
     viasTodas().forEach(q => {
